@@ -36,7 +36,8 @@ export class SettlementsRepository implements SettlementsRepositoryContract {
         s.vendor_id::text as "vendorId",
         s.rider_id::text as "riderId",
         s.settlement_date::text as "settlementDate",
-        s.kind as "kind",
+        -- Older databases predate the kind column and only hold daily settlements.
+        coalesce(to_jsonb(s)->>'kind', 'daily') as "kind",
         s.status::text as "status",
         s.gross_food_amount_kobo as "grossFoodAmountKobo",
         s.delivery_earnings_kobo as "deliveryEarningsKobo",
@@ -77,7 +78,7 @@ export class SettlementsRepository implements SettlementsRepositoryContract {
         s.vendor_id::text as "vendorId",
         s.rider_id::text as "riderId",
         s.settlement_date::text as "settlementDate",
-        s.kind as "kind",
+        coalesce(to_jsonb(s)->>'kind', 'daily') as "kind",
         s.status::text as "status",
         s.gross_food_amount_kobo as "grossFoodAmountKobo",
         s.delivery_earnings_kobo as "deliveryEarningsKobo",

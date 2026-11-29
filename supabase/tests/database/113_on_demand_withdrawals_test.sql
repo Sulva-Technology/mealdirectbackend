@@ -3,7 +3,7 @@ begin;
 create extension if not exists pgtap with schema extensions;
 set search_path = public, extensions;
 
-select plan(12);
+select plan(13);
 
 -- On-demand withdrawals (20261022000100). Fixtures reuse the seed FK rows tests 101-105 use and
 -- a fresh service date (current_date + 5). Everything rolls back.
@@ -13,6 +13,9 @@ select plan(12);
 --   order 1303: meal_direct_rider, food  50000, delivered just now (inside the 2h hold)
 -- Vendor withdrawable now: 100000 + 5000 + 100000 = 205000. Rider: 10000 + 5000 = 15000.
 
+select is(public.on_demand_payouts_start_date(), null::date, 'fresh schema leaves daily settlements active');
+
+update public.platform_settings set value = to_jsonb(current_date + 5) where key = 'on_demand_payouts_start_date';
 update public.platform_settings set value = to_jsonb(10000) where key = 'withdrawal_min_kobo';
 update public.platform_settings set value = to_jsonb(120) where key = 'withdrawal_hold_minutes';
 

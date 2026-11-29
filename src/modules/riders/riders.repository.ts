@@ -767,33 +767,42 @@ export class RidersRepository implements RidersRepositoryContract {
         db.service_date::text as "serviceDate",
         db.vendor_id::text as "vendorId",
         v.display_name as "vendorDisplayName",
-        count(*) filter (where o.order_status in ('delivered', 'administratively_completed'))::integer as "deliveredOrderCount",
-        count(*) filter (
-          where o.order_status in ('delivered', 'administratively_completed') and s.status = 'paid'
-        )::integer as "confirmedOrderCount",
+        count(*) filter (where o.order_status in ('delivered', 'confirmed', 'administratively_completed'))::integer as "deliveredOrderCount",
+        count(*) filter (where o.order_status = 'confirmed')::integer as "confirmedOrderCount",
         coalesce(sum(o.rider_delivery_share_kobo) filter (
-          where o.order_status in ('delivered', 'administratively_completed')
+          where o.order_status in ('delivered', 'confirmed', 'administratively_completed')
             and s.status is distinct from 'paid'
         ), 0)::integer as "pendingAmountKobo",
         coalesce(sum(o.rider_delivery_share_kobo) filter (
-          where o.order_status in ('delivered', 'administratively_completed') and s.status = 'paid'
+          where o.order_status in ('delivered', 'confirmed', 'administratively_completed') and s.status = 'paid'
         ), 0)::integer as "settledAmountKobo",
         coalesce(sum(o.rider_delivery_share_kobo) filter (
-          where o.order_status in ('delivered', 'administratively_completed')
+          where o.order_status in ('delivered', 'confirmed', 'administratively_completed')
         ), 0)::integer as "totalAmountKobo",
-        s.id::text as "settlementId",
-        s.status::text as "settlementStatus"
+        case when count(distinct s.id) = 1 then min(s.id::text) end as "settlementId",
+        case when count(distinct s.id) = 1 then min(s.status::text) end as "settlementStatus"
       from public.delivery_assignments da
       join public.delivery_batches db on db.id = da.batch_id
       join public.vendors v on v.id = db.vendor_id
       join public.delivery_batch_orders dbo on dbo.batch_id = db.id
       join public.orders o on o.id = dbo.order_id
-      left join public.settlements s on s.rider_id = da.rider_id and s.settlement_date = db.service_date
+      -- Match payouts to the individual order. A rider can have several withdrawals on one day.
+      left join lateral (
+        select settlement.id, settlement.status
+        from public.settlement_lines sl
+        join public.settlements settlement on settlement.id = sl.settlement_id
+        where sl.order_id = o.id
+          and sl.line_type = 'rider_delivery'
+          and settlement.rider_id = da.rider_id
+          and settlement.status <> 'cancelled'
+        order by (settlement.status = 'paid') desc, settlement.settlement_date desc, settlement.id desc
+        limit 1
+      ) s on true
       where da.rider_id = ${riderId}::uuid
         and o.delivery_mode = 'meal_direct_rider'
         and (${dateFrom ?? null}::date is null or db.service_date >= ${dateFrom ?? null}::date)
         and (${dateTo ?? null}::date is null or db.service_date <= ${dateTo ?? null}::date)
-      group by da.id, db.id, v.display_name, s.id, s.status
+      group by da.id, db.id, v.display_name
       order by db.service_date desc, da.assigned_at desc
     `.execute(this.database.db);
 
@@ -826,7 +835,8 @@ export class RidersRepository implements RidersRepositoryContract {
         s.campus_id::text as "campusId",
         s.rider_id::text as "riderId",
         s.settlement_date::text as "settlementDate",
-        s.kind as "kind",
+        -- Older databases predate the kind column and only hold daily settlements.
+        coalesce(to_jsonb(s)->>'kind', 'daily') as "kind",
         s.status::text as "status",
         s.delivery_earnings_kobo as "deliveryEarningsKobo",
         s.adjustments_kobo as "adjustmentsKobo",
@@ -862,7 +872,7 @@ export class RidersRepository implements RidersRepositoryContract {
         s.campus_id::text as "campusId",
         s.rider_id::text as "riderId",
         s.settlement_date::text as "settlementDate",
-        s.kind as "kind",
+        coalesce(to_jsonb(s)->>'kind', 'daily') as "kind",
         s.status::text as "status",
         s.delivery_earnings_kobo as "deliveryEarningsKobo",
         s.adjustments_kobo as "adjustmentsKobo",

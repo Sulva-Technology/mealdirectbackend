@@ -9,6 +9,9 @@ import type {
   WithdrawalsRepositoryContract
 } from './withdrawals.types.js';
 
+const DEFAULT_MINIMUM_KOBO = 100000;
+const DEFAULT_HOLD_MINUTES = 120;
+
 @Injectable()
 export class WithdrawalsRepository implements WithdrawalsRepositoryContract {
   constructor(@Inject(DatabaseService) private readonly database: DatabaseService) {}
@@ -39,14 +42,26 @@ export class WithdrawalsRepository implements WithdrawalsRepositoryContract {
   async getBalance(
     beneficiary: WithdrawalBeneficiary
   ): Promise<Omit<WithdrawalBalance, 'canWithdraw'>> {
+    if (!(await this.hasWithdrawalSchema())) {
+      return {
+        availableKobo: 0,
+        pendingKobo: 0,
+        processingKobo: 0,
+        minimumKobo: DEFAULT_MINIMUM_KOBO,
+        holdMinutes: DEFAULT_HOLD_MINUTES,
+        payoutAccountReady: false,
+        enabled: false
+      };
+    }
+
     const vendorId = beneficiary.vendorId ?? null;
     const riderId = beneficiary.riderId ?? null;
 
     const result = await sql<Omit<WithdrawalBalance, 'canWithdraw'>>`
       with settings as (
         select
-          public.platform_setting_int('withdrawal_hold_minutes', 120) as hold_minutes,
-          public.platform_setting_int('withdrawal_min_kobo', 100000) as minimum_kobo,
+          public.platform_setting_int('withdrawal_hold_minutes', ${DEFAULT_HOLD_MINUTES}) as hold_minutes,
+          public.platform_setting_int('withdrawal_min_kobo', ${DEFAULT_MINIMUM_KOBO}) as minimum_kobo,
           public.on_demand_payouts_start_date() is not null as enabled
       ),
       available as (
@@ -116,6 +131,10 @@ export class WithdrawalsRepository implements WithdrawalsRepositoryContract {
     beneficiary: WithdrawalBeneficiary,
     requestedBy: string
   ): Promise<WithdrawalRequestOutcome> {
+    if (!(await this.hasWithdrawalSchema())) {
+      return { outcome: 'disabled', amountKobo: 0, minimumKobo: DEFAULT_MINIMUM_KOBO };
+    }
+
     const result = await sql<{
       outcome: WithdrawalRequestOutcome['outcome'];
       settlementId: string | null;
@@ -126,7 +145,7 @@ export class WithdrawalsRepository implements WithdrawalsRepositoryContract {
         w.outcome,
         w.settlement_id::text as "settlementId",
         w.amount_kobo as "amountKobo",
-        public.platform_setting_int('withdrawal_min_kobo', 100000) as "minimumKobo"
+        public.platform_setting_int('withdrawal_min_kobo', ${DEFAULT_MINIMUM_KOBO}) as "minimumKobo"
       from public.request_withdrawal(
         ${beneficiary.vendorId ?? null}::uuid,
         ${beneficiary.riderId ?? null}::uuid,
@@ -145,5 +164,12 @@ export class WithdrawalsRepository implements WithdrawalsRepositoryContract {
       return { outcome: 'created', settlementId: row.settlementId, amountKobo: row.amountKobo };
     }
     return { outcome: row.outcome, amountKobo: row.amountKobo, minimumKobo: row.minimumKobo };
+  }
+
+  private async hasWithdrawalSchema(): Promise<boolean> {
+    const result = await sql<{ installed: boolean }>`
+      select to_regprocedure('public.request_withdrawal(uuid,uuid,uuid)') is not null as installed
+    `.execute(this.database.db);
+    return result.rows[0]?.installed ?? false;
   }
 }

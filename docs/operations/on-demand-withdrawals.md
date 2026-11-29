@@ -21,17 +21,32 @@ Paystack Transfer from the Meal Direct Paystack balance to their admin-approved 
 
 ## Rules
 
-| Setting (`platform_settings`)  | Default        | Meaning                                                      |
-| ------------------------------ | -------------- | ------------------------------------------------------------ |
-| `on_demand_payouts_start_date` | migration date | Orders served from this date are withdrawable. Remove = off. |
-| `withdrawal_hold_minutes`      | `120`          | Wait after delivery before earnings can be withdrawn.        |
-| `withdrawal_min_kobo`          | `100000`       | Minimum withdrawal (₦1,000). Meal Direct absorbs the fee.    |
+| Setting (`platform_settings`)  | Default     | Meaning                                                                               |
+| ------------------------------ | ----------- | ------------------------------------------------------------------------------------- |
+| `on_demand_payouts_start_date` | JSON `null` | Daily settlements continue until operations sets a cutover date in YYYY-MM-DD format. |
+| `withdrawal_hold_minutes`      | `120`       | Wait after delivery before earnings can be withdrawn.                                 |
+| `withdrawal_min_kobo`          | `100000`    | Minimum withdrawal (₦1,000). Meal Direct absorbs the fee.                             |
 
 - A withdrawal takes the whole available balance: food, delivery share and takeaway fee per
   delivered order, minus refunds. A refund on an order already withdrawn comes off the next one.
 - Daily settlements are blocked from the cutover date. Settle any earlier days the old way
   (generate → approve; the 03:30 pay-run pays them).
 - A failed or reversed transfer cancels the withdrawal and returns the earnings to the balance.
+
+## Schema rollout
+
+- On a database adopting withdrawals, verify the migration plan lists
+  `20261022000000_stage_on_demand_withdrawals.sql` before
+  `20261022000100_on_demand_withdrawals.sql`. Existing cutover settings are preserved.
+- If the remote migration ledger is missing or diverges from the actual schema, reconcile that
+  history before pushing. Follow the staging and production linking workflow in the
+  [backend README](../../README.md).
+- Verify that the withdrawal balance reports disabled and a daily settlement still generates
+  before setting a cutover date. Apply the signup-profile migration
+  `20261126000100_rider_signup_profile_fields.sql` through the same reviewed migration plan.
+- Verify Paystack setup and historical settlements before setting a future Lagos service date
+  in a reviewed configuration migration. Check that both vendor and rider payout flows are
+  ready before switching settlement generation to withdrawals.
 
 ## API
 
