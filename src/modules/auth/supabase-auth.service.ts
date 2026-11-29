@@ -2,6 +2,7 @@ import {
   BadRequestException,
   ConflictException,
   ForbiddenException,
+  GoneException,
   Inject,
   Injectable,
   Logger,
@@ -520,6 +521,44 @@ export class SupabaseAuthService {
     }
 
     return response;
+  }
+
+  async confirmVendorEmail(tokenHash: string): Promise<AuthTokensResponseDto> {
+    const { data, error } = await this.getClient().auth.verifyOtp({
+      token_hash: tokenHash,
+      type: 'signup'
+    });
+    if (error?.code === 'otp_expired') {
+      throw new GoneException({
+        code: ErrorCodes.AUTH_FAILED,
+        message: 'This confirmation link can no longer be used.'
+      });
+    }
+    if (error?.status === 403) {
+      throw new ForbiddenException({
+        code: ErrorCodes.FORBIDDEN,
+        message: 'This account cannot be confirmed. Please contact support.'
+      });
+    }
+    if (error || !data.session || !data.user) {
+      throw new ServiceUnavailableException({
+        code: ErrorCodes.AUTH_FAILED,
+        message: 'We could not confirm your email right now. Please try again.'
+      });
+    }
+    const role = this.resolveUserRole(data.user);
+    if (role !== 'vendor') {
+      throw new ForbiddenException({
+        code: ErrorCodes.FORBIDDEN,
+        message: 'This account is not permitted to sign in to the vendor portal.'
+      });
+    }
+    return {
+      accessToken: data.session.access_token,
+      refreshToken: data.session.refresh_token,
+      expiresIn: data.session.expires_in,
+      user: { id: data.user.id, email: data.user.email ?? '', role }
+    };
   }
 
   async signIn(

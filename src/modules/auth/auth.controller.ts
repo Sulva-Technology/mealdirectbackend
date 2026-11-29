@@ -2,9 +2,11 @@ import { Body, Controller, Get, Headers, HttpCode, Inject, Post, UseGuards } fro
 import {
   ApiBadRequestResponse,
   ApiBearerAuth,
+  ApiBody,
   ApiCreatedResponse,
   ApiConflictResponse,
   ApiForbiddenResponse,
+  ApiGoneResponse,
   ApiOkResponse,
   ApiTags,
   ApiUnauthorizedResponse
@@ -16,6 +18,7 @@ import {
   AuthMessageResponseDto,
   AuthTokensResponseDto,
   AcceptVendorInviteDto,
+  ConfirmVendorEmailDto,
   EmailRequestDto,
   LoginDto,
   RefreshDto,
@@ -107,6 +110,16 @@ export class AuthController {
       ...(redirectTo === undefined ? {} : { redirectTo }),
       token: dto.token
     });
+  }
+
+  @Post('vendor/confirm-email')
+  @UseGuards(AuthThrottleGuard)
+  @HttpCode(200)
+  @ApiBody({ type: ConfirmVendorEmailDto })
+  @ApiOkResponse({ type: AuthTokensResponseDto, description: 'Vendor email confirmed.' })
+  @ApiGoneResponse({ description: 'The confirmation link was used or expired.' })
+  async confirmVendorEmail(@Body() dto: ConfirmVendorEmailDto): Promise<AuthTokensResponseDto> {
+    return this.authService.confirmVendorEmail(dto.tokenHash);
   }
 
   @Post('vendor/login')

@@ -201,6 +201,16 @@ export class CustomerRegistrationDto {
   declarationConfirmed!: boolean;
 }
 
+export class ConfirmVendorEmailDto {
+  @ApiProperty({
+    type: String,
+    description: 'One-time token hash from the vendor confirmation email.'
+  })
+  @IsString()
+  @Matches(/^(?:pkce_)?[a-f0-9]{56}$/)
+  tokenHash!: string;
+}
+
 export class RefreshDto {
   @ApiProperty({ type: String, description: 'The Supabase refresh token.' })
   @IsString()

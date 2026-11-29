@@ -1,3 +1,5 @@
+{{- $confirmationLink := .ConfirmationURL -}} {{- if eq .Data.meal_direct_role "vendor" -}} {{-
+$confirmationLink = printf "%s#token_hash=%s" .RedirectTo .TokenHash -}} {{- end -}}
 <!doctype html>
 <html lang="en">
   <head>
@@ -60,7 +62,7 @@
                   <tr>
                     <td style="border-radius: 10px; background-color: #0b6b4f">
                       <a
-                        href="{{ .ConfirmationURL }}"
+                        href="{{ $confirmationLink }}"
                         target="_blank"
                         style="
                           display: inline-block;
@@ -78,8 +80,8 @@
                 </table>
                 <p style="margin: 24px 0 0 0; font-size: 13px; line-height: 1.6; color: #6b7280">
                   Button not working? Paste this link into your browser:<br />
-                  <a href="{{ .ConfirmationURL }}" style="color: #0b6b4f; word-break: break-all"
-                    >{{ .ConfirmationURL }}</a
+                  <a href="{{ $confirmationLink }}" style="color: #0b6b4f; word-break: break-all"
+                    >{{ $confirmationLink }}</a
                   >
                 </p>
               </td>

@@ -21,6 +21,7 @@ let refreshSessionMock: ReturnType<typeof vi.fn>;
 let resetPasswordForEmailMock: ReturnType<typeof vi.fn>;
 let resendMock: ReturnType<typeof vi.fn>;
 let signUpMock: ReturnType<typeof vi.fn>;
+let verifyOtpMock: ReturnType<typeof vi.fn>;
 let getUserMock: ReturnType<typeof vi.fn>;
 let updateUserByIdMock: ReturnType<typeof vi.fn>;
 
@@ -57,6 +58,7 @@ function authClient() {
       resetPasswordForEmail: resetPasswordForEmailMock,
       resend: resendMock,
       signUp: signUpMock,
+      verifyOtp: verifyOtpMock,
       getUser: getUserMock,
       admin: {
         updateUserById: updateUserByIdMock
@@ -113,6 +115,7 @@ describe('SupabaseAuthService', () => {
     resetPasswordForEmailMock = vi.fn().mockResolvedValue({ data: {}, error: null });
     resendMock = vi.fn().mockResolvedValue({ data: {}, error: null });
     signUpMock = vi.fn();
+    verifyOtpMock = vi.fn();
     getUserMock = vi.fn().mockResolvedValue({
       data: { user: { id: userId, email: 'person@example.com' } },
       error: null
@@ -122,6 +125,33 @@ describe('SupabaseAuthService', () => {
     grants = grantsMock();
     service = new SupabaseAuthService(envMock(), undefined, grants);
     vi.spyOn(service, 'setUserAppMetadata').mockResolvedValue(undefined);
+  });
+
+  it('confirms a vendor signup token and returns the vendor session', async () => {
+    verifyOtpMock.mockResolvedValue(
+      refreshResponse({ meal_direct_role: 'vendor', vendor_id: vendorId }, 'vendor-token')
+    );
+    const tokenHash = 'a'.repeat(56);
+
+    await expect(service.confirmVendorEmail(tokenHash)).resolves.toMatchObject({
+      accessToken: 'vendor-token',
+      user: { id: userId, role: 'vendor' }
+    });
+    expect(verifyOtpMock).toHaveBeenCalledWith({ token_hash: tokenHash, type: 'signup' });
+  });
+
+  it('reports a used or expired confirmation token as gone', async () => {
+    verifyOtpMock.mockResolvedValue({ data: {}, error: { code: 'otp_expired', status: 403 } });
+
+    await expect(service.confirmVendorEmail('a'.repeat(56))).rejects.toMatchObject({ status: 410 });
+  });
+
+  it('does not return a vendor portal session for a customer token', async () => {
+    verifyOtpMock.mockResolvedValue(
+      refreshResponse({ meal_direct_role: 'customer' }, 'customer-token')
+    );
+
+    await expect(service.confirmVendorEmail('a'.repeat(56))).rejects.toMatchObject({ status: 403 });
   });
 
   it('signs a fleet manager in without touching their role', async () => {

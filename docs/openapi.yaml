@@ -91,6 +91,26 @@ paths:
         '400':
           description: Invitation is invalid, expired, or already used.
       tags: *a2
+  /v1/auth/vendor/confirm-email:
+    post:
+      operationId: AuthController_confirmVendorEmail
+      parameters: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ConfirmVendorEmailDto'
+      responses:
+        '200':
+          description: Vendor email confirmed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthTokensResponseDto'
+        '410':
+          description: The confirmation link was used or expired.
+      tags: *a2
   /v1/auth/vendor/login:
     post:
       operationId: AuthController_vendorLogin
@@ -5298,6 +5318,14 @@ components:
           description: Optional message detailing signup status.
       required:
         - user
+    ConfirmVendorEmailDto:
+      type: object
+      properties:
+        tokenHash:
+          type: string
+          description: One-time token hash from the vendor confirmation email.
+      required:
+        - tokenHash
     AuthMessageResponseDto:
       type: object
       properties:

@@ -49,6 +49,10 @@ additional_redirect_urls = [
   "http://localhost:3001",
   "http://localhost:3002",
   "http://localhost:3003",
+  "http://localhost:3000/auth/callback",
+  "http://localhost:3001/auth/callback",
+  "http://localhost:3002/auth/callback",
+  "http://localhost:3003/auth/callback",
   "https://user.mealdirectly.com/auth/callback",
   "https://vendor.mealdirectly.com/auth/callback",
   "https://rider.mealdirectly.com/auth/callback"
