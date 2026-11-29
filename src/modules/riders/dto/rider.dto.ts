@@ -140,17 +140,13 @@ export class UpsertRiderPayoutAccountDto {
   @MaxLength(120)
   bankName!: string;
 
-  @ApiProperty({
-    maxLength: 20,
-    minLength: 1,
-    type: String,
-    description: 'Paystack bank code, required to provision the transfer recipient.'
-  })
+  @ApiPropertyOptional({ maxLength: 20, minLength: 1, type: String })
+  @IsOptional()
   @Transform(({ value }) => trimString(value))
   @IsString()
   @MinLength(1)
   @MaxLength(20)
-  bankCode!: string;
+  bankCode?: string;
 
   @ApiProperty({ maxLength: 160, minLength: 1, type: String })
   @Transform(({ value }) => trimString(value))
@@ -160,10 +156,10 @@ export class UpsertRiderPayoutAccountDto {
   accountName!: string;
 
   @ApiProperty({
-    description: 'Full account number used to provision the recipient; only a mask is stored.',
+    description: '10 digit account number used to provision the recipient; only a mask is stored.',
     type: String
   })
-  @Matches(/^[0-9]{6,20}$/)
+  @Matches(/^[0-9]{10}$/)
   accountNumber!: string;
 }
 
@@ -173,9 +169,6 @@ export class RiderPayoutAccountDto {
 
   @ApiProperty({ format: 'uuid', type: String })
   riderId!: string;
-
-  @ApiPropertyOptional({ nullable: true, type: String })
-  paystackRecipientCode!: string | null;
 
   @ApiProperty({ type: String })
   bankName!: string;
@@ -189,29 +182,17 @@ export class RiderPayoutAccountDto {
   @ApiProperty({ type: String })
   accountName!: string;
 
-  @ApiPropertyOptional({ nullable: true, type: String })
-  verifiedAt!: string | null;
-
-  @ApiProperty({ enum: ['pending', 'approved', 'rejected'], type: String })
-  adminReviewStatus!: string;
-
-  @ApiPropertyOptional({ nullable: true, type: String })
-  failureReason!: string | null;
-
-  @ApiProperty({ enum: ['verified', 'unverified'], type: String })
+  @ApiProperty({ enum: ['pending', 'verified'], type: String })
   verificationStatus!: string;
 
-  @ApiProperty({ enum: ['manual'], type: String })
-  payoutMode!: string;
-
-  @ApiProperty({ type: Boolean })
-  active!: boolean;
-
-  @ApiProperty({ type: String })
-  createdAt!: string;
+  @ApiProperty({ enum: ['pending', 'approved', 'rejected'], type: String })
+  status!: string;
 
   @ApiProperty({ type: String })
   updatedAt!: string;
+
+  @ApiProperty({ enum: ['manual'], type: String })
+  payoutMode!: string;
 }
 
 export class RiderPayoutAccountEnvelopeDto {

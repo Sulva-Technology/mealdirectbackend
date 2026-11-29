@@ -10,6 +10,7 @@ import type {
   RiderEarningsSummary,
   RiderIssueRecord,
   RiderOrderDetail,
+  RiderPayoutAccountView,
   RiderProfile,
   RiderSettlementDetail,
   RiderSettlementSummary
@@ -22,6 +23,18 @@ const assignmentId = '33333333-3333-4333-8333-333333333333';
 const batchId = '44444444-4444-4444-8444-444444444444';
 const orderId = '55555555-5555-4555-8555-555555555555';
 const settlementId = '66666666-6666-4666-8666-666666666666';
+const payoutAccount: RiderPayoutAccountView = {
+  id: '77777777-7777-4777-8777-777777777777',
+  riderId,
+  bankName: 'Test Bank',
+  bankCode: '058',
+  accountName: 'Ada Rider',
+  maskedAccountNumber: '******3210',
+  verificationStatus: 'pending',
+  status: 'pending',
+  payoutMode: 'manual',
+  updatedAt: '2026-06-15T09:00:00.000Z'
+};
 
 async function signToken(role: string): Promise<string> {
   return new SignJWT({
@@ -240,6 +253,54 @@ describe('rider API', () => {
       payload: { category: 'refund', description: '' }
     });
     expect(badIssuePayload.statusCode).toBe(400);
+
+    const badPayoutNumber = await app.inject({
+      method: 'PUT',
+      url: '/v1/rider/payout-account',
+      headers: { authorization: `Bearer ${token}` },
+      payload: {
+        bankName: 'Test Bank',
+        accountName: 'Ada Rider',
+        accountNumber: '123456789'
+      }
+    });
+    expect(badPayoutNumber.statusCode).toBe(400);
+  });
+
+  it('serves the authenticated rider payout account without a full number', async () => {
+    const token = await signToken('rider');
+    vi.spyOn(service, 'getPayoutAccount').mockResolvedValue(payoutAccount);
+    vi.spyOn(service, 'upsertPayoutAccount').mockResolvedValue(payoutAccount);
+
+    const getResponse = await app.inject({
+      method: 'GET',
+      url: '/v1/rider/payout-account',
+      headers: { authorization: `Bearer ${token}` }
+    });
+    expect(getResponse.statusCode).toBe(200);
+    expect(getResponse.json<{ data: RiderPayoutAccountView }>().data).toEqual(payoutAccount);
+    expect(JSON.stringify(getResponse.json())).not.toContain('0123453210');
+
+    const putResponse = await app.inject({
+      method: 'PUT',
+      url: '/v1/rider/payout-account',
+      headers: { authorization: `Bearer ${token}` },
+      payload: {
+        bankName: 'Test Bank',
+        accountName: 'Ada Rider',
+        accountNumber: '0123453210',
+        bankCode: '058'
+      }
+    });
+    expect(putResponse.statusCode).toBe(200);
+    expect(putResponse.json<{ data: RiderPayoutAccountView }>().data.maskedAccountNumber).toBe(
+      '******3210'
+    );
+    expect(JSON.stringify(putResponse.json())).not.toContain('0123453210');
+    expect(service.upsertPayoutAccount).toHaveBeenCalledWith(
+      expect.objectContaining({ riderId }),
+      expect.objectContaining({ accountNumber: '0123453210' })
+    );
   });
 
   it('returns rider profile, assignments, delivery flow, earnings, and settlements', async () => {
@@ -338,6 +399,16 @@ describe('rider API', () => {
     });
     expect(earningsResponse.statusCode).toBe(200);
     expect(earningsResponse.json<{ data: RiderEarningsSummary }>().data.totalAmountKobo).toBe(7500);
+
+    const settlementsResponse = await app.inject({
+      method: 'GET',
+      url: '/v1/rider/settlements?limit=10&status=draft',
+      headers: { authorization: `Bearer ${token}` }
+    });
+    expect(settlementsResponse.statusCode).toBe(200);
+    expect(settlementsResponse.json<{ data: RiderSettlementSummary[] }>().data[0]?.id).toBe(
+      settlementId
+    );
 
     const settlementResponse = await app.inject({
       method: 'GET',

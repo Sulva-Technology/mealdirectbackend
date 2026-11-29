@@ -247,7 +247,7 @@ export class RidersRepository implements RidersRepositoryContract {
           ${input.bankCode ?? null},
           ${input.maskedAccountNumber},
           ${input.accountName},
-          now(),
+          null,
           'pending',
           true
         )
@@ -273,32 +273,6 @@ export class RidersRepository implements RidersRepositoryContract {
       }
       return account;
     });
-  }
-
-  async markPayoutAccountVerified(riderId: string): Promise<RiderPayoutAccount | undefined> {
-    const result = await sql<RiderPayoutAccount>`
-      update public.rider_payout_accounts
-      set verified_at = now(),
-          failure_reason = null,
-          updated_at = now()
-      where rider_id = ${riderId}::uuid
-        and active
-      returning
-        id::text as "id",
-        rider_id::text as "riderId",
-        paystack_recipient_code as "paystackRecipientCode",
-        bank_name as "bankName",
-        bank_code as "bankCode",
-        masked_account_number as "maskedAccountNumber",
-        account_name as "accountName",
-        verified_at::text as "verifiedAt",
-        admin_review_status as "adminReviewStatus",
-        failure_reason as "failureReason",
-        active,
-        created_at::text as "createdAt",
-        updated_at::text as "updatedAt"
-    `.execute(this.database.db);
-    return result.rows[0];
   }
 
   async listPayoutTransfers(

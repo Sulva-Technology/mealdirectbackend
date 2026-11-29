@@ -149,7 +149,7 @@ export class RidersController {
   @Patch('payout-account')
   @ApiOkResponse({
     description:
-      'Provisions a Paystack transfer recipient from the full account number and stores a masked snapshot.',
+      'Stores the authenticated rider payout destination as a masked snapshot pending admin review.',
     type: RiderPayoutAccountEnvelopeDto
   })
   @ApiBadRequestResponse({ description: 'Invalid payout account input.' })
@@ -159,19 +159,6 @@ export class RidersController {
     @Body() input: UpsertRiderPayoutAccountDto
   ): Promise<SuccessEnvelope<RiderPayoutAccountView>> {
     return createSuccessEnvelope(await this.riders.upsertPayoutAccount(actor, input));
-  }
-
-  @Post('payout-account/verify')
-  @HttpCode(200)
-  @ApiOkResponse({
-    description: 'Re-attests the current payout account and refreshes its verification.',
-    type: RiderPayoutAccountEnvelopeDto
-  })
-  @ApiBadRequestResponse({ description: 'No provisioned payout account to verify.' })
-  async verifyPayoutAccount(
-    @CurrentActor() actor: AuthenticatedActor
-  ): Promise<SuccessEnvelope<RiderPayoutAccountView>> {
-    return createSuccessEnvelope(await this.riders.verifyPayoutAccount(actor));
   }
 
   @Get('payout-history')

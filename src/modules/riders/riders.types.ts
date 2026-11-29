@@ -60,8 +60,12 @@ export type RiderPayoutAccount = {
  * and a Paystack transfer recipient are captured, but rider settlement payouts are still
  * disbursed by an admin rather than auto-transferred.
  */
-export type RiderPayoutAccountView = RiderPayoutAccount & {
-  verificationStatus: 'verified' | 'unverified';
+export type RiderPayoutAccountView = Pick<
+  RiderPayoutAccount,
+  'id' | 'riderId' | 'bankName' | 'bankCode' | 'accountName' | 'maskedAccountNumber' | 'updatedAt'
+> & {
+  verificationStatus: 'verified' | 'pending';
+  status: RiderPayoutAccount['adminReviewStatus'];
   payoutMode: 'manual';
 };
 
@@ -78,7 +82,7 @@ export type RiderPayoutTransfer = {
 
 export type RiderPayoutAccountInput = {
   bankName: string;
-  bankCode: string;
+  bankCode?: string;
   accountName: string;
   accountNumber: string;
 };
@@ -87,7 +91,7 @@ export type RiderPayoutAccountInput = {
 // so the repository only ever persists the mask plus the returned recipient code.
 export type RiderPayoutAccountRecordInput = Omit<RiderPayoutAccountInput, 'accountNumber'> & {
   maskedAccountNumber: string;
-  paystackRecipientCode: string;
+  paystackRecipientCode: string | null;
 };
 
 export type RiderAssignmentSummary = {
@@ -246,7 +250,6 @@ export type RidersRepositoryContract = {
     riderId: string,
     input: RiderPayoutAccountRecordInput
   ) => Promise<RiderPayoutAccount>;
-  markPayoutAccountVerified: (riderId: string) => Promise<RiderPayoutAccount | undefined>;
   listPayoutTransfers: (
     riderId: string,
     pagination: { cursor?: string; limit: number }

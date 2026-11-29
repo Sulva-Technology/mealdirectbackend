@@ -48,9 +48,16 @@ import type {
 // settlement payouts are disbursed by an admin, not auto-transferred.
 function toPayoutView(account: RiderPayoutAccount): RiderPayoutAccountView {
   return {
-    ...account,
-    verificationStatus: account.verifiedAt === null ? 'unverified' : 'verified',
-    payoutMode: 'manual'
+    id: account.id,
+    riderId: account.riderId,
+    bankName: account.bankName,
+    bankCode: account.bankCode,
+    accountName: account.accountName,
+    maskedAccountNumber: account.maskedAccountNumber,
+    verificationStatus: account.verifiedAt === null ? 'pending' : 'verified',
+    status: account.adminReviewStatus,
+    payoutMode: 'manual',
+    updatedAt: account.updatedAt
   };
 }
 
@@ -102,8 +109,8 @@ function tooManyRequests(message: string): HttpException {
 
 function maskAccountNumber(accountNumber: string): string {
   const digits = accountNumber.replace(/\D/g, '');
-  if (digits.length < 6) {
-    throw badRequest('Account number must contain at least 6 digits.');
+  if (!/^\d{10}$/.test(accountNumber)) {
+    throw badRequest('Account number must contain exactly 10 digits.');
   }
 
   return `${'*'.repeat(Math.max(4, digits.length - 4))}${digits.slice(-4)}`;
@@ -235,22 +242,25 @@ export class RidersService {
     const profile = await this.resolveRiderProfile(actor, { requireActiveVerified: false });
 
     const accountName = input.accountName.trim();
-    const bankCode = input.bankCode.trim();
+    const bankCode = input.bankCode?.trim();
     const maskedAccountNumber = maskAccountNumber(input.accountNumber);
 
-    const recipient = await this.paystack.createTransferRecipient({
-      name: accountName,
-      accountNumber: input.accountNumber,
-      bankCode,
-      currency: RIDER_PAYOUT_CURRENCY
-    });
+    const recipient =
+      bankCode === undefined
+        ? undefined
+        : await this.paystack.createTransferRecipient({
+            name: accountName,
+            accountNumber: input.accountNumber,
+            bankCode,
+            currency: RIDER_PAYOUT_CURRENCY
+          });
 
     const account = await this.repository.upsertPayoutAccount(profile.id, {
       accountName,
       bankName: input.bankName.trim(),
-      bankCode,
+      ...(bankCode === undefined ? {} : { bankCode }),
       maskedAccountNumber,
-      paystackRecipientCode: recipient.recipientCode
+      paystackRecipientCode: recipient?.recipientCode ?? null
     });
 
     // Audit the change; full account number never logged, only the mask.
@@ -264,38 +274,6 @@ export class RidersService {
     });
 
     return toPayoutView(account);
-  }
-
-  /**
-   * Re-attest an existing payout account. The Paystack recipient was already provisioned at
-   * capture (which validates the account), so verify refreshes verified_at and clears any
-   * prior failure. No full account number is needed or stored.
-   */
-  async verifyPayoutAccount(actor: AuthenticatedActor): Promise<RiderPayoutAccountView> {
-    const profile = await this.resolveRiderProfile(actor, { requireActiveVerified: false });
-    const existing = await this.repository.findActivePayoutAccount(profile.id);
-    if (existing === undefined) {
-      throw notFound('No payout account to verify.');
-    }
-    if (existing.paystackRecipientCode === null) {
-      throw badRequest('Payout account has no provisioned transfer recipient to verify.');
-    }
-
-    const verified = await this.repository.markPayoutAccountVerified(profile.id);
-    if (verified === undefined) {
-      throw notFound('No payout account to verify.');
-    }
-
-    await this.audit.record({
-      actorUserId: actor.userId,
-      actorType: actorTypeForRole(actor.role),
-      action: 'rider.payout_account.verify',
-      entityType: 'rider_payout_account',
-      entityId: verified.id,
-      metadata: { riderId: profile.id }
-    });
-
-    return toPayoutView(verified);
   }
 
   async getPayoutHistory(
@@ -637,6 +615,20 @@ export class RidersService {
   }
 
   private assertDateRange(dateFrom: string | undefined, dateTo: string | undefined): void {
+    for (const [field, value] of [
+      ['dateFrom', dateFrom],
+      ['dateTo', dateTo]
+    ] as const) {
+      if (value !== undefined) {
+        const timestamp = Date.parse(`${value}T00:00:00.000Z`);
+        if (
+          !Number.isFinite(timestamp) ||
+          new Date(timestamp).toISOString().slice(0, 10) !== value
+        ) {
+          throw badRequest(`${field} must be a valid YYYY-MM-DD date.`);
+        }
+      }
+    }
     if (dateFrom !== undefined && dateTo !== undefined && dateFrom > dateTo) {
       throw badRequest('dateFrom must be before or equal to dateTo.');
     }

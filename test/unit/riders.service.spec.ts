@@ -218,9 +218,6 @@ function createRepository(): MockRidersRepository {
     resetDeliveryCodeAttempts: vi.fn().mockResolvedValue(undefined),
     updateRiderProfile: vi.fn().mockResolvedValue(profile),
     upsertPayoutAccount: vi.fn().mockResolvedValue(payoutAccount),
-    markPayoutAccountVerified: vi
-      .fn()
-      .mockResolvedValue({ ...payoutAccount, verifiedAt: '2026-07-04T00:00:00.000Z' }),
     listPayoutTransfers: vi.fn().mockResolvedValue([])
   };
 }
@@ -491,7 +488,7 @@ describe('RidersService', () => {
     ).rejects.toBeInstanceOf(BadRequestException);
   });
 
-  it('provisions a Paystack recipient from the full account number and stores only a mask', async () => {
+  it('stores only a masked payout number and leaves the account pending review', async () => {
     await expect(
       service.upsertPayoutAccount(actor, {
         accountName: '  Ada Rider  ',
@@ -500,9 +497,16 @@ describe('RidersService', () => {
         bankName: ' Test Bank '
       })
     ).resolves.toEqual({
-      ...payoutAccount,
-      verificationStatus: 'unverified',
-      payoutMode: 'manual'
+      id: payoutAccount.id,
+      riderId,
+      bankName: 'Test Bank',
+      bankCode: '058',
+      accountName: 'Ada Rider',
+      maskedAccountNumber: '******3210',
+      verificationStatus: 'pending',
+      status: 'pending',
+      payoutMode: 'manual',
+      updatedAt: payoutAccount.updatedAt
     });
 
     expect(paystack.createTransferRecipient).toHaveBeenCalledWith({
@@ -520,9 +524,45 @@ describe('RidersService', () => {
     });
   });
 
+  it('does not provision a recipient when bank code is omitted', async () => {
+    await service.upsertPayoutAccount(actor, {
+      accountName: 'Ada Rider',
+      accountNumber: '0123453210',
+      bankName: 'Test Bank'
+    });
+    expect(paystack.createTransferRecipient).not.toHaveBeenCalled();
+    expect(repository.upsertPayoutAccount).toHaveBeenCalledWith(riderId, {
+      accountName: 'Ada Rider',
+      bankName: 'Test Bank',
+      maskedAccountNumber: '******3210',
+      paystackRecipientCode: null
+    });
+  });
+
   it('returns null when no rider payout account is configured', async () => {
     await expect(service.getPayoutAccount(actor)).resolves.toBeNull();
     expect(repository.findActivePayoutAccount).toHaveBeenCalledWith(riderId);
+  });
+
+  it('does not read a payout account for a rider profile that is not linked to the caller', async () => {
+    const otherRiderId = '88888888-8888-4888-8888-888888888888';
+    vi.mocked(repository.findRiderProfileForActor).mockResolvedValueOnce(undefined);
+
+    await expect(service.getPayoutAccount({ ...actor, riderId: otherRiderId })).rejects.toThrow(
+      'Rider profile was not found.'
+    );
+    expect(repository.findRiderProfileForActor).toHaveBeenCalledWith(userId, otherRiderId);
+    expect(repository.findActivePayoutAccount).not.toHaveBeenCalledWith(otherRiderId);
+  });
+
+  it('returns an empty settlements page when the rider has no settlement history', async () => {
+    vi.mocked(repository.listRiderSettlements).mockResolvedValueOnce([]);
+
+    await expect(service.listSettlements(actor, {})).resolves.toEqual({
+      items: [],
+      pagination: { hasMore: false, limit: 20 }
+    });
+    expect(repository.listRiderSettlements).toHaveBeenCalledWith(riderId, { limit: 20 });
   });
 
   it('onboards a rider and writes role + rider_id to app_metadata', async () => {
