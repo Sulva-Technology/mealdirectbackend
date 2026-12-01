@@ -12,6 +12,7 @@ import {
 } from '@nestjs/common';
 import {
   ApiBearerAuth,
+  ApiBody,
   ApiOkResponse,
   ApiParam,
   ApiTags,
@@ -98,6 +99,7 @@ export class NotificationsController {
   }
 
   @Put('preferences')
+  @ApiBody({ type: UpdateNotificationPreferencesDto })
   @ApiOkResponse({
     description: 'Updated current user notification preferences.',
     type: NotificationPreferencesEnvelopeDto

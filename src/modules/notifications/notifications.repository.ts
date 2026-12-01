@@ -154,6 +154,7 @@ export class NotificationsRepository implements NotificationsRepositoryContract 
       update public.notification_preferences
       set in_app_enabled = case when ${hasInAppEnabled} then ${input.inAppEnabled ?? null} else in_app_enabled end,
           push_enabled = case when ${hasPushEnabled} then ${input.pushEnabled ?? null} else push_enabled end,
+          promotional_push_enabled = coalesce(${input.promotionalPushEnabled ?? null}::boolean, promotional_push_enabled),
           email_enabled = case when ${hasEmailEnabled} then ${input.emailEnabled ?? null} else email_enabled end,
           order_updates = case when ${hasOrderUpdates} then ${input.orderUpdates ?? null} else order_updates end,
           payment_updates = case when ${hasPaymentUpdates} then ${input.paymentUpdates ?? null} else payment_updates end,
@@ -167,6 +168,7 @@ export class NotificationsRepository implements NotificationsRepositoryContract 
         user_id::text as "userId",
         in_app_enabled as "inAppEnabled",
         push_enabled as "pushEnabled",
+        promotional_push_enabled as "promotionalPushEnabled",
         email_enabled as "emailEnabled",
         order_updates as "orderUpdates",
         payment_updates as "paymentUpdates",
@@ -190,6 +192,7 @@ export class NotificationsRepository implements NotificationsRepositoryContract 
         user_id::text as "userId",
         in_app_enabled as "inAppEnabled",
         push_enabled as "pushEnabled",
+        promotional_push_enabled as "promotionalPushEnabled",
         email_enabled as "emailEnabled",
         order_updates as "orderUpdates",
         payment_updates as "paymentUpdates",

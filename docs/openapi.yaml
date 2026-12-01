@@ -63,6 +63,22 @@ paths:
         '403':
           description: Incorrect role.
       tags: *a2
+  /v1/auth/customer/register:
+    post:
+      operationId: AuthController_customerRegister
+      parameters: []
+      responses:
+        '201':
+          description: Customer account created.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthTokensResponseDto'
+        '400':
+          description: Registration request is invalid.
+        '409':
+          description: An account with this email already exists.
+      tags: *a2
   /v1/auth/vendor/signup:
     post:
       operationId: AuthController_vendorSignUp
@@ -2963,31 +2979,14 @@ paths:
               $ref: '#/components/schemas/UpsertRiderPayoutAccountDto'
       responses:
         '200':
-          description: Provisions a Paystack transfer recipient from the full account
-            number and stores a masked snapshot.
+          description: Stores the authenticated rider payout destination as a masked
+            snapshot pending admin review.
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/RiderPayoutAccountEnvelopeDto'
         '400':
           description: Invalid payout account input.
-        '401': *a79
-        '403': *a80
-      security: *a81
-      tags: *a82
-  /v1/rider/payout-account/verify:
-    post:
-      operationId: RidersController_verifyPayoutAccount
-      parameters: []
-      responses:
-        '200':
-          description: Re-attests the current payout account and refreshes its verification.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/RiderPayoutAccountEnvelopeDto'
-        '400':
-          description: No provisioned payout account to verify.
         '401': *a79
         '403': *a80
       security: *a81
@@ -5160,6 +5159,12 @@ paths:
     put:
       operationId: NotificationsController_updatePreferences
       parameters: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateNotificationPreferencesDto'
       responses:
         '200':
           description: Updated current user notification preferences.
@@ -5210,6 +5215,32 @@ paths:
         '401': *a135
       security: *a136
       tags: *a137
+  /v1/admin/push-promotions:
+    post:
+      operationId: AdminPushPromotionsController_queue
+      parameters:
+        - name: Idempotency-Key
+          in: header
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreatePushPromotionDto'
+      responses:
+        '202':
+          description: Queued a push promotion for eligible customers.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/QueuedPushPromotionEnvelopeDto'
+      security:
+        - supabaseAuth: []
+      tags:
+        - admin-push-promotions
   /v1/admin/system:
     get:
       operationId: JobsController_getSystemSummary
@@ -8601,9 +8632,6 @@ components:
         riderId:
           type: string
           format: uuid
-        paystackRecipientCode:
-          type: string
-          nullable: true
         bankName:
           type: string
         bankCode:
@@ -8613,45 +8641,33 @@ components:
           type: string
         accountName:
           type: string
-        verifiedAt:
+        verificationStatus:
           type: string
-          nullable: true
-        adminReviewStatus:
+          enum:
+            - pending
+            - verified
+        status:
           type: string
           enum:
             - pending
             - approved
             - rejected
-        failureReason:
+        updatedAt:
           type: string
-          nullable: true
-        verificationStatus:
-          type: string
-          enum:
-            - verified
-            - unverified
         payoutMode:
           type: string
           enum:
             - manual
-        active:
-          type: boolean
-        createdAt:
-          type: string
-        updatedAt:
-          type: string
       required:
         - id
         - riderId
         - bankName
         - maskedAccountNumber
         - accountName
-        - adminReviewStatus
         - verificationStatus
-        - payoutMode
-        - active
-        - createdAt
+        - status
         - updatedAt
+        - payoutMode
     RiderPayoutAccountEnvelopeDto:
       type: object
       properties:
@@ -8673,18 +8689,16 @@ components:
           type: string
           maxLength: 20
           minLength: 1
-          description: Paystack bank code, required to provision the transfer recipient.
         accountName:
           type: string
           maxLength: 160
           minLength: 1
         accountNumber:
           type: string
-          description: Full account number used to provision the recipient; only a mask is
-            stored.
+          description: 10 digit account number used to provision the recipient; only a
+            mask is stored.
       required:
         - bankName
-        - bankCode
         - accountName
         - accountNumber
     RiderPayoutTransferDto:
@@ -10307,6 +10321,8 @@ components:
           type: boolean
         pushEnabled:
           type: boolean
+        promotionalPushEnabled:
+          type: boolean
         emailEnabled:
           type: boolean
         orderUpdates:
@@ -10327,6 +10343,7 @@ components:
         - userId
         - inAppEnabled
         - pushEnabled
+        - promotionalPushEnabled
         - emailEnabled
         - orderUpdates
         - paymentUpdates
@@ -10342,6 +10359,29 @@ components:
           $ref: '#/components/schemas/NotificationPreferencesDto'
       required:
         - data
+    UpdateNotificationPreferencesDto:
+      type: object
+      properties:
+        inAppEnabled:
+          type: boolean
+        pushEnabled:
+          type: boolean
+        promotionalPushEnabled:
+          type: boolean
+        emailEnabled:
+          type: boolean
+        orderUpdates:
+          type: boolean
+        paymentUpdates:
+          type: boolean
+        deliveryUpdates:
+          type: boolean
+        escalationUpdates:
+          type: boolean
+        settlementUpdates:
+          type: boolean
+        batchChatEnabled:
+          type: boolean
     RegisterDeviceTokenDto:
       type: object
       properties:
@@ -10361,6 +10401,44 @@ components:
       required:
         - token
         - platform
+    CreatePushPromotionDto:
+      type: object
+      properties:
+        title:
+          type: string
+          minLength: 1
+          maxLength: 80
+        body:
+          type: string
+          minLength: 1
+          maxLength: 240
+        campusId:
+          type: string
+          format: uuid
+          nullable: true
+          description: Use null or omit for all active campuses as a super admin.
+      required:
+        - title
+        - body
+    QueuedPushPromotionDto:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        queuedCount:
+          type: integer
+          minimum: 0
+      required:
+        - id
+        - queuedCount
+    QueuedPushPromotionEnvelopeDto:
+      type: object
+      properties:
+        data:
+          $ref: '#/components/schemas/QueuedPushPromotionDto'
+      required:
+        - data
     CursorPaginationMetaDto:
       type: object
       properties:

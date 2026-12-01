@@ -72,6 +72,12 @@ export function createEmailTransport(env: AppEnvironment): EmailTransport {
   return createResendTransport(env);
 }
 
+export function isPushConfigured(env: AppEnvironment): boolean {
+  return [env.FCM_PROJECT_ID, env.FCM_CLIENT_EMAIL, env.FCM_PRIVATE_KEY].every(
+    (value) => value !== undefined
+  );
+}
+
 export function createPushSender(env: AppEnvironment): PushSender {
   const projectId = env.FCM_PROJECT_ID;
   const clientEmail = env.FCM_CLIENT_EMAIL;

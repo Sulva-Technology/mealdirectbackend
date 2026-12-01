@@ -5,6 +5,10 @@ import { EnvModule } from '../config/env.module.js';
 import { EnvService } from '../config/env.service.js';
 import { DatabaseModule } from '../database/database.module.js';
 import { DeviceTokensRepository } from '../modules/notifications/device-tokens.repository.js';
+import {
+  PUSH_PROMOTION_EVENT,
+  PushPromotionsRepository
+} from '../modules/notifications/push-promotions.repository.js';
 import { EmailChannel } from '../notifications/channels/email.channel.js';
 import { PushChannel } from '../notifications/channels/push.channel.js';
 import { PaystackClient } from '../modules/payments/paystack.client.js';
@@ -17,7 +21,7 @@ import { WalletDvaHandler } from './handlers/wallet-dva.handler.js';
 import { WalletReadsRepository } from './handlers/wallet-reads.repository.js';
 import { OutboxProcessor } from './outbox-processor.js';
 import { OutboxRepository } from './outbox.repository.js';
-import { createEmailTransport, createPushSender } from './transports.js';
+import { createEmailTransport, createPushSender, isPushConfigured } from './transports.js';
 
 @Module({
   imports: [EnvModule, DatabaseModule, LoggingModule],
@@ -26,6 +30,7 @@ import { createEmailTransport, createPushSender } from './transports.js';
     NotificationReadsRepository,
     DispatchReadsRepository,
     DeviceTokensRepository,
+    PushPromotionsRepository,
     WalletReadsRepository,
     PaystackClient,
     {
@@ -69,7 +74,10 @@ import { createEmailTransport, createPushSender } from './transports.js';
       useFactory: (
         dispatch: NotificationDispatchHandler,
         autoDispatch: AutoDispatchHandler,
-        walletDva: WalletDvaHandler
+        walletDva: WalletDvaHandler,
+        promotions: PushPromotionsRepository,
+        push: PushChannel,
+        env: EnvService
       ): HandlerRegistry => {
         const registry = new HandlerRegistry();
         for (const prefix of NOTIFICATION_EVENT_PREFIXES) {
@@ -77,9 +85,24 @@ import { createEmailTransport, createPushSender } from './transports.js';
         }
         registry.register('order.ready', autoDispatch.handle);
         registry.register('wallet.dva_requested', walletDva.handle);
+        registry.register(PUSH_PROMOTION_EVENT, async (event) => {
+          const userId = event.payload.userId;
+          if (typeof userId !== 'string') throw new Error('Push promotion recipient is missing.');
+          const message = await promotions.findMessageForRecipient(event.aggregateId, userId);
+          if (message === undefined) return;
+          if (!isPushConfigured(env.all)) throw new Error('Push delivery is unavailable.');
+          await push.deliverToUser(userId, { ...message, to: '', linkPath: null });
+        });
         return registry;
       },
-      inject: [NotificationDispatchHandler, AutoDispatchHandler, WalletDvaHandler]
+      inject: [
+        NotificationDispatchHandler,
+        AutoDispatchHandler,
+        WalletDvaHandler,
+        PushPromotionsRepository,
+        PushChannel,
+        EnvService
+      ]
     },
     {
       provide: OutboxProcessor,

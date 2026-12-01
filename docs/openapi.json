@@ -69,6 +69,25 @@
         "tags": ["auth"]
       }
     },
+    "/v1/auth/customer/register": {
+      "post": {
+        "operationId": "AuthController_customerRegister",
+        "parameters": [],
+        "responses": {
+          "201": {
+            "description": "Customer account created.",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/AuthTokensResponseDto" }
+              }
+            }
+          },
+          "400": { "description": "Registration request is invalid." },
+          "409": { "description": "An account with this email already exists." }
+        },
+        "tags": ["auth"]
+      }
+    },
     "/v1/auth/vendor/signup": {
       "post": {
         "operationId": "AuthController_vendorSignUp",
@@ -3467,7 +3486,7 @@
         },
         "responses": {
           "200": {
-            "description": "Provisions a Paystack transfer recipient from the full account number and stores a masked snapshot.",
+            "description": "Stores the authenticated rider payout destination as a masked snapshot pending admin review.",
             "content": {
               "application/json": {
                 "schema": { "$ref": "#/components/schemas/RiderPayoutAccountEnvelopeDto" }
@@ -3475,27 +3494,6 @@
             }
           },
           "400": { "description": "Invalid payout account input." },
-          "401": { "description": "Missing, invalid, or expired Supabase JWT." },
-          "403": { "description": "Verified active rider access is required." }
-        },
-        "security": [{ "supabaseAuth": [] }],
-        "tags": ["rider"]
-      }
-    },
-    "/v1/rider/payout-account/verify": {
-      "post": {
-        "operationId": "RidersController_verifyPayoutAccount",
-        "parameters": [],
-        "responses": {
-          "200": {
-            "description": "Re-attests the current payout account and refreshes its verification.",
-            "content": {
-              "application/json": {
-                "schema": { "$ref": "#/components/schemas/RiderPayoutAccountEnvelopeDto" }
-              }
-            }
-          },
-          "400": { "description": "No provisioned payout account to verify." },
           "401": { "description": "Missing, invalid, or expired Supabase JWT." },
           "403": { "description": "Verified active rider access is required." }
         },
@@ -6029,6 +6027,14 @@
       "put": {
         "operationId": "NotificationsController_updatePreferences",
         "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/UpdateNotificationPreferencesDto" }
+            }
+          }
+        },
         "responses": {
           "200": {
             "description": "Updated current user notification preferences.",
@@ -6090,6 +6096,39 @@
         },
         "security": [{ "supabaseAuth": [] }],
         "tags": ["notifications"]
+      }
+    },
+    "/v1/admin/push-promotions": {
+      "post": {
+        "operationId": "AdminPushPromotionsController_queue",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": { "type": "string" }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/CreatePushPromotionDto" }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Queued a push promotion for eligible customers.",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/QueuedPushPromotionEnvelopeDto" }
+              }
+            }
+          }
+        },
+        "security": [{ "supabaseAuth": [] }],
+        "tags": ["admin-push-promotions"]
       }
     },
     "/v1/admin/system": {
@@ -8556,19 +8595,14 @@
         "properties": {
           "id": { "type": "string", "format": "uuid" },
           "riderId": { "type": "string", "format": "uuid" },
-          "paystackRecipientCode": { "type": "string", "nullable": true },
           "bankName": { "type": "string" },
           "bankCode": { "type": "string", "nullable": true },
           "maskedAccountNumber": { "type": "string" },
           "accountName": { "type": "string" },
-          "verifiedAt": { "type": "string", "nullable": true },
-          "adminReviewStatus": { "type": "string", "enum": ["pending", "approved", "rejected"] },
-          "failureReason": { "type": "string", "nullable": true },
-          "verificationStatus": { "type": "string", "enum": ["verified", "unverified"] },
-          "payoutMode": { "type": "string", "enum": ["manual"] },
-          "active": { "type": "boolean" },
-          "createdAt": { "type": "string" },
-          "updatedAt": { "type": "string" }
+          "verificationStatus": { "type": "string", "enum": ["pending", "verified"] },
+          "status": { "type": "string", "enum": ["pending", "approved", "rejected"] },
+          "updatedAt": { "type": "string" },
+          "payoutMode": { "type": "string", "enum": ["manual"] }
         },
         "required": [
           "id",
@@ -8576,12 +8610,10 @@
           "bankName",
           "maskedAccountNumber",
           "accountName",
-          "adminReviewStatus",
           "verificationStatus",
-          "payoutMode",
-          "active",
-          "createdAt",
-          "updatedAt"
+          "status",
+          "updatedAt",
+          "payoutMode"
         ]
       },
       "RiderPayoutAccountEnvelopeDto": {
@@ -8599,19 +8631,14 @@
         "type": "object",
         "properties": {
           "bankName": { "type": "string", "maxLength": 120, "minLength": 1 },
-          "bankCode": {
-            "type": "string",
-            "maxLength": 20,
-            "minLength": 1,
-            "description": "Paystack bank code, required to provision the transfer recipient."
-          },
+          "bankCode": { "type": "string", "maxLength": 20, "minLength": 1 },
           "accountName": { "type": "string", "maxLength": 160, "minLength": 1 },
           "accountNumber": {
             "type": "string",
-            "description": "Full account number used to provision the recipient; only a mask is stored."
+            "description": "10 digit account number used to provision the recipient; only a mask is stored."
           }
         },
-        "required": ["bankName", "bankCode", "accountName", "accountNumber"]
+        "required": ["bankName", "accountName", "accountNumber"]
       },
       "RiderPayoutTransferDto": {
         "type": "object",
@@ -9762,6 +9789,7 @@
           "userId": { "type": "string", "format": "uuid" },
           "inAppEnabled": { "type": "boolean" },
           "pushEnabled": { "type": "boolean" },
+          "promotionalPushEnabled": { "type": "boolean" },
           "emailEnabled": { "type": "boolean" },
           "orderUpdates": { "type": "boolean" },
           "paymentUpdates": { "type": "boolean" },
@@ -9775,6 +9803,7 @@
           "userId",
           "inAppEnabled",
           "pushEnabled",
+          "promotionalPushEnabled",
           "emailEnabled",
           "orderUpdates",
           "paymentUpdates",
@@ -9789,6 +9818,21 @@
         "type": "object",
         "properties": { "data": { "$ref": "#/components/schemas/NotificationPreferencesDto" } },
         "required": ["data"]
+      },
+      "UpdateNotificationPreferencesDto": {
+        "type": "object",
+        "properties": {
+          "inAppEnabled": { "type": "boolean" },
+          "pushEnabled": { "type": "boolean" },
+          "promotionalPushEnabled": { "type": "boolean" },
+          "emailEnabled": { "type": "boolean" },
+          "orderUpdates": { "type": "boolean" },
+          "paymentUpdates": { "type": "boolean" },
+          "deliveryUpdates": { "type": "boolean" },
+          "escalationUpdates": { "type": "boolean" },
+          "settlementUpdates": { "type": "boolean" },
+          "batchChatEnabled": { "type": "boolean" }
+        }
       },
       "RegisterDeviceTokenDto": {
         "type": "object",
@@ -9807,6 +9851,33 @@
           }
         },
         "required": ["token", "platform"]
+      },
+      "CreatePushPromotionDto": {
+        "type": "object",
+        "properties": {
+          "title": { "type": "string", "minLength": 1, "maxLength": 80 },
+          "body": { "type": "string", "minLength": 1, "maxLength": 240 },
+          "campusId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true,
+            "description": "Use null or omit for all active campuses as a super admin."
+          }
+        },
+        "required": ["title", "body"]
+      },
+      "QueuedPushPromotionDto": {
+        "type": "object",
+        "properties": {
+          "id": { "type": "string", "format": "uuid" },
+          "queuedCount": { "type": "integer", "minimum": 0 }
+        },
+        "required": ["id", "queuedCount"]
+      },
+      "QueuedPushPromotionEnvelopeDto": {
+        "type": "object",
+        "properties": { "data": { "$ref": "#/components/schemas/QueuedPushPromotionDto" } },
+        "required": ["data"]
       },
       "CursorPaginationMetaDto": {
         "type": "object",

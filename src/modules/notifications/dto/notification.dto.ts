@@ -26,6 +26,11 @@ export class UpdateNotificationPreferencesDto {
   @ApiPropertyOptional({ type: Boolean })
   @IsOptional()
   @IsBoolean()
+  promotionalPushEnabled?: boolean;
+
+  @ApiPropertyOptional({ type: Boolean })
+  @IsOptional()
+  @IsBoolean()
   emailEnabled?: boolean;
 
   @ApiPropertyOptional({ type: Boolean })
@@ -123,6 +128,9 @@ export class NotificationPreferencesDto {
 
   @ApiProperty({ type: Boolean })
   pushEnabled!: boolean;
+
+  @ApiProperty({ type: Boolean })
+  promotionalPushEnabled!: boolean;
 
   @ApiProperty({ type: Boolean })
   emailEnabled!: boolean;

@@ -18,6 +18,7 @@ export type NotificationPreferences = {
   userId: string;
   inAppEnabled: boolean;
   pushEnabled: boolean;
+  promotionalPushEnabled: boolean;
   emailEnabled: boolean;
   orderUpdates: boolean;
   paymentUpdates: boolean;
@@ -39,6 +40,7 @@ export type NotificationPreferenceUpdate = Partial<
     | 'orderUpdates'
     | 'paymentUpdates'
     | 'pushEnabled'
+    | 'promotionalPushEnabled'
     | 'settlementUpdates'
   >
 >;

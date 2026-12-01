@@ -161,3 +161,10 @@ Meal Direct backend is being built from API foundation into production-hardened 
 - `.env.e2e.example` documents isolated hosted E2E variables and refuses production/unsafe namespaces through `test/e2e/setup-e2e.ts`.
 - `.env.production.example`, deployment docs, CI jobs, observability docs, and runbooks now include E2E/staging/production readiness gates.
 - Paystack is now testable through `PAYSTACK_BASE_URL`; production requires `https://api.paystack.co`.
+
+## Promotional Push
+
+- `POST /v1/admin/push-promotions` accepts title, body, an optional campus ID, and an idempotency key. Super admins can select one active campus or all active campuses. Campus admins are scoped to their assigned campus.
+- Campaigns and per-customer outbox jobs are committed together. Eligibility requires an active customer, an active default campus, an enabled device token, and both push preferences. The worker checks eligibility again before dispatch.
+- The `mealadmin` dashboard exposes Growth → Push Promotions. The `mealuser` web profile exposes the default-off `promotionalPushEnabled` preference.
+- Apply `20261201000100_push_promotions.sql` before deploying the application changes. Live Firebase delivery requires configured FCM credentials. The customer web type check is blocked by its existing merge conflicts.
