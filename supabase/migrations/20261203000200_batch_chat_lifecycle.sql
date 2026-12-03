@@ -271,7 +271,7 @@ begin
 
     -- Riders and customers use different apps with different routes.
     v_link_path := case v_recipient.role
-      when 'rider' then '/?view=assigned&chat=' || new.aggregate_id::text
+      when 'rider' then '/?view=assigned_orders&chat=' || new.aggregate_id::text
       else '/?chat=' || new.aggregate_id::text
     end;
 
