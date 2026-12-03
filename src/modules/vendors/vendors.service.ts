@@ -394,7 +394,14 @@ export class VendorsService {
     const accountName = input.accountName.trim();
     const bankName = input.bankName.trim();
     const bankCode = normalizeOptionalString(input.bankCode);
-    const suppliedRecipientCode = normalizeOptionalString(input.paystackRecipientCode);
+    // A recipient code is a bank account the reviewing admin never sees (only the mask is
+    // stored), so a vendor-supplied code would let money go somewhere other than the account
+    // that was approved. Only an admin may supply one; vendors always get a server-provisioned
+    // recipient built from the account number they typed.
+    const suppliedRecipientCode =
+      actor.role === 'campus_admin' || actor.role === 'super_admin'
+        ? normalizeOptionalString(input.paystackRecipientCode)
+        : undefined;
 
     // Provision the Paystack transfer recipient here, while the full account number
     // is still in hand — it is masked before storage and never persisted, so payouts

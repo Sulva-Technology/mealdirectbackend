@@ -7,6 +7,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { EnvService } from '../../src/config/env.service.js';
 import type { PaystackClientContract } from '../../src/modules/payments/payments.types.js';
+import { PaystackNotFoundError } from '../../src/modules/payments/paystack.client.js';
 import { PayoutService } from '../../src/modules/settlements/payout.service.js';
 import type {
   PayoutContext,
@@ -254,7 +255,9 @@ describe('PayoutService', () => {
       paystack.initiateTransfer = vi
         .fn()
         .mockRejectedValue(new BadGatewayException('Your balance is not enough'));
-      paystack.fetchTransfer = vi.fn().mockRejectedValue(new BadGatewayException('Not found'));
+      paystack.fetchTransfer = vi
+        .fn()
+        .mockRejectedValue(new PaystackNotFoundError('Transfer not found'));
       const repository = makeRepository(makeContext());
       const service = new PayoutService(makeEnv(true), paystack, repository);
 
@@ -263,6 +266,16 @@ describe('PayoutService', () => {
       );
       expect(paystack.fetchTransfer).toHaveBeenCalledWith(`${settlementId}-a1`);
       expect(repository.cancelOnDemandSettlement).toHaveBeenCalledWith(settlementId);
+    });
+
+    it('never releases the earnings when the Paystack lookup itself fails (could double-pay)', async () => {
+      paystack.initiateTransfer = vi.fn().mockRejectedValue(new BadGatewayException('gateway'));
+      paystack.fetchTransfer = vi.fn().mockRejectedValue(new BadGatewayException('rate limited'));
+      const repository = makeRepository(makeContext());
+      const service = new PayoutService(makeEnv(true), paystack, repository);
+
+      await expect(service.payWithdrawal(settlementId, initiatedBy)).resolves.toBeUndefined();
+      expect(repository.cancelOnDemandSettlement).not.toHaveBeenCalled();
     });
 
     it('records the transfer when the initiate call failed but Paystack has it', async () => {

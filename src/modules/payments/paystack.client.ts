@@ -47,6 +47,16 @@ function badGateway(message: string): BadGatewayException {
   });
 }
 
+/**
+ * Paystack answered 404: the resource (e.g. a transfer reference) does not exist. Kept distinct
+ * from every other upstream failure (429, 5xx, auth) because only a 404 proves "never created".
+ */
+export class PaystackNotFoundError extends BadGatewayException {}
+
+// Upper bound for any Paystack call so a stalled upstream can never hang a request (or a
+// withdrawal) forever. A timeout surfaces as a non-HTTP error, i.e. "outcome unknown".
+const PAYSTACK_REQUEST_TIMEOUT_MS = 20_000;
+
 @Injectable()
 export class PaystackClient implements PaystackClientContract {
   constructor(@Inject(EnvService) private readonly env: EnvService) {}
@@ -350,6 +360,7 @@ export class PaystackClient implements PaystackClientContract {
 
     const response = await fetch(`${this.env.get('PAYSTACK_BASE_URL')}${path}`, {
       ...init,
+      signal: AbortSignal.timeout(PAYSTACK_REQUEST_TIMEOUT_MS),
       headers: {
         authorization: `Bearer ${secret}`,
         'content-type': 'application/json'
@@ -362,6 +373,12 @@ export class PaystackClient implements PaystackClientContract {
     }
 
     const envelope = payload as PaystackEnvelope;
+    if (response.status === 404) {
+      throw new PaystackNotFoundError({
+        code: ErrorCodes.INTERNAL_SERVER_ERROR,
+        message: stringFrom(envelope.message) ?? 'Paystack resource was not found.'
+      });
+    }
     if (!response.ok || envelope.status !== true) {
       throw badGateway(stringFrom(envelope.message) ?? 'Paystack rejected the payment request.');
     }

@@ -11,7 +11,7 @@ import {
 
 import { ErrorCodes } from '../../common/errors/error-codes.js';
 import { EnvService } from '../../config/env.service.js';
-import { PaystackClient } from '../payments/paystack.client.js';
+import { PaystackClient, PaystackNotFoundError } from '../payments/paystack.client.js';
 import type { PaystackClientContract } from '../payments/payments.types.js';
 import { PayoutRepository } from './payout.repository.js';
 import type {
@@ -172,7 +172,11 @@ export class PayoutService {
       try {
         fetched = await this.paystack.fetchTransfer(reference);
       } catch (verifyError) {
-        if (!(verifyError instanceof HttpException)) {
+        // Only a 404 proves Paystack never created the transfer. A 429, 5xx, auth or network
+        // failure on this lookup proves nothing: releasing the earnings then could pay the
+        // same money out twice. Leave it processing; the pay-run retries with the same
+        // reference (Paystack dedupes) and the reconcile sweep settles it.
+        if (!(verifyError instanceof PaystackNotFoundError)) {
           this.logger.warn(
             `Withdrawal ${settlementId} outcome unknown, left processing: ${reason}`
           );

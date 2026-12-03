@@ -364,19 +364,19 @@ describe('VendorsService', () => {
     });
   });
 
-  it('reuses a caller-supplied recipient code instead of provisioning a new one', async () => {
+  it('ignores a vendor-supplied recipient code and provisions one from the account number', async () => {
     await service.upsertPayoutAccount(actor, vendorId, {
       accountName: 'Ada Kitchen',
       accountNumber: '0123453210',
       bankCode: '001',
       bankName: 'Test Bank',
-      paystackRecipientCode: 'RCP_existing'
+      paystackRecipientCode: 'RCP_attacker'
     });
 
-    expect(paystack.createTransferRecipient).not.toHaveBeenCalled();
+    expect(paystack.createTransferRecipient).toHaveBeenCalledTimes(1);
     expect(repository.upsertPayoutAccount).toHaveBeenCalledWith(
       expect.objectContaining({}) as never,
-      expect.objectContaining({ paystackRecipientCode: 'RCP_existing' })
+      expect.objectContaining({ paystackRecipientCode: 'RCP_provisioned' })
     );
   });
 

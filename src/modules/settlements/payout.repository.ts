@@ -65,13 +65,24 @@ export class PayoutRepository implements PayoutRepositoryContract {
         coalesce(
           vpa.paystack_recipient_code,
           rpa.paystack_recipient_code,
-          r.paystack_recipient_code
+          case
+            when rpa_any.rider_id is null then r.paystack_recipient_code
+          end
         ) as "recipientCode"
       from public.settlements s
+      -- Only an admin-approved account may receive money. Without this a vendor or rider could
+      -- swap in a new (pending) account after request_withdrawal checked the old one and have
+      -- the transfer sent to the unreviewed destination.
       left join public.vendor_payout_accounts vpa
         on vpa.vendor_id = s.vendor_id and vpa.active
+        and vpa.admin_review_status = 'approved'
       left join public.rider_payout_accounts rpa
         on rpa.rider_id = s.rider_id and rpa.active
+        and rpa.admin_review_status = 'approved'
+      left join lateral (
+        select a.rider_id from public.rider_payout_accounts a
+        where a.rider_id = s.rider_id limit 1
+      ) rpa_any on true
       left join public.riders r on r.id = s.rider_id
       where s.id = ${settlementId}::uuid
       limit 1
