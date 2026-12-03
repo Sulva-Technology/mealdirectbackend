@@ -529,19 +529,44 @@ export class AdminRepository {
 
   async listRiders(query: AdminRiderListQueryDto, campusId?: string): Promise<AdminListResult> {
     const limit = query.limit ?? 20;
+    const scopedCampusId = campusId ?? query.campusId ?? null;
+    const cursor = this.decodeListCursor(query.cursor);
+    // Riders who signed up but have not finished onboarding have no public.riders
+    // row (it needs a campus), so surface them from Auth as pending, campus-less
+    // entries. Campus-scoped queries cannot match them, so they are excluded there.
+    const includeSignups =
+      scopedCampusId === null && (query.status === undefined || query.status === 'pending');
     const result = await sql<AdminRecord>`
-      select r.id::text as "id", r.campus_id::text as "campusId", r.user_id::text as "userId",
-        r.display_name as "displayName", r.phone, r.status::text as "status", r.active, r.available,
-        r.verified_at::text as "verifiedAt", r.created_at::text as "createdAt"
-      from public.riders r
-      where (${campusId ?? query.campusId ?? null}::uuid is null or r.campus_id = ${campusId ?? query.campusId ?? null}::uuid)
-        and (${query.status ?? null}::public.rider_status is null or r.status = ${query.status ?? null}::public.rider_status)
-        and (${query.search ?? null}::text is null or r.display_name ilike '%' || ${query.search ?? null}::text || '%')
+      with combined as (
+        select r.id::text as "id", r.campus_id::text as "campusId", r.user_id::text as "userId",
+          r.display_name as "displayName", r.phone, r.status::text as "status", r.active, r.available,
+          r.verified_at::text as "verifiedAt", r.created_at as "createdTs", r.id as "sortId",
+          true as "onboarded"
+        from public.riders r
+        where (${scopedCampusId}::uuid is null or r.campus_id = ${scopedCampusId}::uuid)
+          and (${query.status ?? null}::public.rider_status is null or r.status = ${query.status ?? null}::public.rider_status)
+        union all
+        select u.id::text, null::text, u.id::text,
+          coalesce(nullif(p.display_name, ''), nullif(u.raw_user_meta_data ->> 'full_name', ''), u.email::text),
+          coalesce(nullif(u.raw_user_meta_data ->> 'phone', ''), p.phone_number),
+          'pending', false, false,
+          null::text, u.created_at, u.id,
+          false
+        from auth.users u
+        left join public.profiles p on p.id = u.id
+        where ${includeSignups}::boolean
+          and coalesce(u.raw_app_meta_data ->> 'meal_direct_role', u.raw_user_meta_data ->> 'meal_direct_role') = 'rider'
+          and not exists (select 1 from public.riders rr where rr.user_id = u.id)
+      )
+      select "id", "campusId", "userId", "displayName", phone, "status", active, available,
+        "verifiedAt", "createdTs"::text as "createdAt", "onboarded"
+      from combined
+      where (${query.search ?? null}::text is null or "displayName" ilike '%' || ${query.search ?? null}::text || '%')
         and (
-          ${this.decodeListCursor(query.cursor)?.ts ?? null}::timestamptz is null
-          or (r.created_at, r.id) < (${this.decodeListCursor(query.cursor)?.ts ?? null}::timestamptz, ${this.decodeListCursor(query.cursor)?.id ?? null}::uuid)
+          ${cursor?.ts ?? null}::timestamptz is null
+          or ("createdTs", "sortId") < (${cursor?.ts ?? null}::timestamptz, ${cursor?.id ?? null}::uuid)
         )
-      order by r.created_at desc, r.id desc
+      order by "createdTs" desc, "sortId" desc
       limit ${limit + 1}
     `.execute(this.database.db);
     return this.toList(result.rows, limit);
