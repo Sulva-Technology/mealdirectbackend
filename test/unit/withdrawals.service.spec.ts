@@ -45,6 +45,7 @@ function makeRepository(
       payoutAccountReady: true,
       enabled: true
     }),
+    getWithdrawalFee: vi.fn().mockResolvedValue(2500),
     requestWithdrawal: vi
       .fn()
       .mockResolvedValue({ outcome: 'created', settlementId, amountKobo: 250000 }),
@@ -62,7 +63,12 @@ describe('WithdrawalsService', () => {
 
     const balance = await service.getBalance(vendor);
 
-    expect(balance).toMatchObject({ availableKobo: 250000, canWithdraw: true });
+    expect(balance).toMatchObject({
+      availableKobo: 250000,
+      withdrawalFeeKobo: 2500,
+      receiveKobo: 247500,
+      canWithdraw: true
+    });
   });
 
   it('cannot withdraw below the minimum or while payouts are off', async () => {

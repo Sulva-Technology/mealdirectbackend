@@ -33,6 +33,9 @@ const message: ChatMessage = {
   senderLabel: 'Ada Rider',
   senderRole: 'rider',
   body: 'On my way',
+  kind: 'text',
+  latitude: null,
+  longitude: null,
   createdAt: '2026-07-10T12:00:00.000Z',
   mine: true
 };

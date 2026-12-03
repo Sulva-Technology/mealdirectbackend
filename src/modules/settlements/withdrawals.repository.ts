@@ -42,7 +42,7 @@ export class WithdrawalsRepository implements WithdrawalsRepositoryContract {
 
   async getBalance(
     beneficiary: WithdrawalBeneficiary
-  ): Promise<Omit<WithdrawalBalance, 'canWithdraw'>> {
+  ): Promise<Omit<WithdrawalBalance, 'canWithdraw' | 'withdrawalFeeKobo' | 'receiveKobo'>> {
     if (!(await this.hasWithdrawalSchema())) {
       return {
         availableKobo: 0,
@@ -60,7 +60,9 @@ export class WithdrawalsRepository implements WithdrawalsRepositoryContract {
     const vendorId = beneficiary.vendorId ?? null;
     const riderId = beneficiary.riderId ?? null;
 
-    const result = await sql<Omit<WithdrawalBalance, 'canWithdraw'>>`
+    const result = await sql<
+      Omit<WithdrawalBalance, 'canWithdraw' | 'withdrawalFeeKobo' | 'receiveKobo'>
+    >`
       with settings as (
         select
           public.withdrawal_hold_minutes(${vendorId}::uuid, ${riderId}::uuid) as hold_minutes,
@@ -135,6 +137,21 @@ export class WithdrawalsRepository implements WithdrawalsRepositoryContract {
       throw new Error('Withdrawal balance query returned no row.');
     }
     return row;
+  }
+
+  async getWithdrawalFee(grossKobo: number): Promise<number> {
+    if (grossKobo <= 0 || !(await this.hasWithdrawalSchema())) {
+      return 0;
+    }
+    const result = await sql<{ fee: number | null }>`
+      select
+        case
+          when to_regprocedure('public.withdrawal_fee_kobo(integer)') is not null
+            then public.withdrawal_fee_kobo(${grossKobo}::integer)
+          else 0
+        end as "fee"
+    `.execute(this.database.db);
+    return result.rows[0]?.fee ?? 0;
   }
 
   async requestWithdrawal(

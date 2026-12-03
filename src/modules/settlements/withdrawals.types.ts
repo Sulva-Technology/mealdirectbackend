@@ -18,6 +18,10 @@ export type WithdrawalBalance = {
   dailyLimitKobo: number;
   // Still allowed today under the cap, or null when there is no cap.
   dailyRemainingKobo: number | null;
+  // Fee taken from a withdrawal of the available balance (passed on from Paystack's transfer fee).
+  withdrawalFeeKobo: number;
+  // What would reach the bank: available minus the fee. 0 when nothing is withdrawable.
+  receiveKobo: number;
   payoutAccountReady: boolean;
   enabled: boolean;
   canWithdraw: boolean;
@@ -33,6 +37,7 @@ export type WithdrawalRequestOutcome =
 
 export type WithdrawalResult = {
   settlementId: string;
+  // What is sent to the bank (earnings minus the withdrawal fee).
   amountKobo: number;
   // pending: Paystack accepted the transfer; success: already paid; processing: outcome is
   // being confirmed and completes automatically.
@@ -45,7 +50,9 @@ export type WithdrawalsRepositoryContract = {
   findRiderIdForUser: (userId: string, riderId?: string) => Promise<string | undefined>;
   getBalance: (
     beneficiary: WithdrawalBeneficiary
-  ) => Promise<Omit<WithdrawalBalance, 'canWithdraw'>>;
+  ) => Promise<Omit<WithdrawalBalance, 'canWithdraw' | 'withdrawalFeeKobo' | 'receiveKobo'>>;
+  // Fee that would be charged for withdrawing this gross amount.
+  getWithdrawalFee: (grossKobo: number) => Promise<number>;
   requestWithdrawal: (
     beneficiary: WithdrawalBeneficiary,
     requestedBy: string

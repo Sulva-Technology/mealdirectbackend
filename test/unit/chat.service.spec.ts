@@ -21,6 +21,10 @@ function makeRepository(overrides: Partial<ChatRepositoryContract> = {}): ChatRe
   return {
     isParticipant: vi.fn().mockResolvedValue(true),
     findBatchStatus: vi.fn().mockResolvedValue('in_progress'),
+    findChatWindow: vi
+      .fn()
+      .mockResolvedValue({ open: true, expiresAt: '2026-12-04T10:00:00.000Z' }),
+    insertLocation: vi.fn(),
     ensureAdminParticipant: vi.fn(),
     insertMessage: vi.fn(),
     listMessages: vi.fn(),
@@ -36,6 +40,83 @@ function makeService(repository: ChatRepositoryContract): ChatService {
 describe('ChatService', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+  });
+
+  describe('chat window', () => {
+    it('refuses to read or post until the rider has accepted the batch', async () => {
+      const repository = makeRepository({
+        findChatWindow: vi.fn().mockResolvedValue({ open: false, expiresAt: null })
+      });
+      const service = makeService(repository);
+
+      await expect(service.postMessage(customer, batchId, 'hi')).rejects.toThrow(/rider accepts/);
+      await expect(service.listMessages(customer, batchId, {})).rejects.toBeInstanceOf(
+        ConflictException
+      );
+      expect(repository.insertMessage).not.toHaveBeenCalled();
+    });
+
+    it('refuses to read or post once the 24 hours are over', async () => {
+      const repository = makeRepository({
+        findChatWindow: vi
+          .fn()
+          .mockResolvedValue({ open: false, expiresAt: '2026-12-01T10:00:00.000Z' })
+      });
+      const service = makeService(repository);
+
+      await expect(service.postMessage(rider, batchId, 'hi')).rejects.toThrow(/has closed/);
+      expect(repository.insertMessage).not.toHaveBeenCalled();
+    });
+
+    it('reports status without throwing for a closed chat', async () => {
+      const repository = makeRepository({
+        findChatWindow: vi.fn().mockResolvedValue({ open: false, expiresAt: null })
+      });
+
+      await expect(makeService(repository).getStatus(customer, batchId)).resolves.toEqual({
+        open: false,
+        expiresAt: null,
+        canPost: false
+      });
+    });
+
+    it('does not let a stranger see the status', async () => {
+      const repository = makeRepository({ isParticipant: vi.fn().mockResolvedValue(false) });
+
+      await expect(makeService(repository).getStatus(customer, batchId)).rejects.toBeInstanceOf(
+        ForbiddenException
+      );
+    });
+  });
+
+  describe('postLocation', () => {
+    it('lets the rider share a location pin', async () => {
+      const insertLocation = vi.fn().mockResolvedValue({ id: 'm1' });
+      const repository = makeRepository({ insertLocation });
+
+      await makeService(repository).postLocation(rider, batchId, 6.5244, 3.3792);
+
+      expect(insertLocation).toHaveBeenCalledWith(batchId, riderUserId, 6.5244, 3.3792);
+    });
+
+    it('rejects a customer sharing a location', async () => {
+      const repository = makeRepository();
+
+      await expect(
+        makeService(repository).postLocation(customer, batchId, 6.5, 3.3)
+      ).rejects.toBeInstanceOf(ForbiddenException);
+      expect(repository.insertLocation).not.toHaveBeenCalled();
+    });
+
+    it('rejects a location when the chat is not open', async () => {
+      const repository = makeRepository({
+        findChatWindow: vi.fn().mockResolvedValue({ open: false, expiresAt: null })
+      });
+
+      await expect(
+        makeService(repository).postLocation(rider, batchId, 6.5, 3.3)
+      ).rejects.toBeInstanceOf(ConflictException);
+    });
   });
 
   describe('postMessage', () => {
@@ -80,6 +161,9 @@ describe('ChatService', () => {
         senderLabel: 'Ada Rider',
         senderRole: 'rider',
         body: 'On my way',
+        kind: 'text',
+        latitude: null,
+        longitude: null,
         createdAt: '2026-07-10T12:00:00.000Z',
         mine: true
       };
@@ -164,6 +248,9 @@ describe('ChatService', () => {
         senderLabel: 'Support',
         senderRole: 'admin',
         body: 'Reaching out',
+        kind: 'text',
+        latitude: null,
+        longitude: null,
         createdAt: '2026-07-10T12:00:00.000Z',
         mine: true
       };

@@ -23,7 +23,8 @@ const cronJobs = [
   'reconcile-wallet-balances',
   'run-payouts',
   'reconcile-payout-transfers',
-  'sweep-dva-topups'
+  'sweep-dva-topups',
+  'purge-expired-batch-chats'
 ] as const;
 type CronJob = (typeof cronJobs)[number];
 
@@ -70,6 +71,15 @@ async function runCronJob(job: CronJob): Promise<void> {
       `.execute(database.db);
       logger.log(
         { message: 'Reconciled wallet balances', job, detected: result.rows[0]?.detected ?? 0 },
+        'Cron'
+      );
+    }
+    if (job === 'purge-expired-batch-chats') {
+      const result = await sql<{ purged: number }>`
+        select public.purge_expired_batch_chats() as "purged"
+      `.execute(database.db);
+      logger.log(
+        { message: 'Purged expired batch chats', job, purged: result.rows[0]?.purged ?? 0 },
         'Cron'
       );
     }

@@ -33,6 +33,20 @@ export class WithdrawalBalanceDto {
   })
   dailyRemainingKobo!: number | null;
 
+  @ApiProperty({
+    description:
+      "Fee taken from a withdrawal of the available balance (passes on Paystack's transfer fee).",
+    type: Number
+  })
+  withdrawalFeeKobo!: number;
+
+  @ApiProperty({
+    description:
+      'What would reach the bank: available minus the fee. 0 when nothing is withdrawable.',
+    type: Number
+  })
+  receiveKobo!: number;
+
   @ApiProperty({ description: 'An admin-approved payout bank account is on file.', type: Boolean })
   payoutAccountReady!: boolean;
 
@@ -51,7 +65,10 @@ export class WithdrawalResultDto {
   })
   settlementId!: string;
 
-  @ApiProperty({ type: Number })
+  @ApiProperty({
+    description: 'Amount sent to the bank: earnings minus the withdrawal fee.',
+    type: Number
+  })
   amountKobo!: number;
 
   @ApiProperty({

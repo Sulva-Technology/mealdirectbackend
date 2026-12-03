@@ -13,7 +13,8 @@ import type {
   ChatMessage,
   ChatMessageListInput,
   ChatParticipant,
-  ChatRepositoryContract
+  ChatRepositoryContract,
+  ChatWindow
 } from './chat.types.js';
 
 type ChatMessageRow = Omit<ChatMessage, 'mine'>;
@@ -29,7 +30,7 @@ export class ChatRepository implements ChatRepositoryContract {
 
   async isParticipant(batchId: string, userId: string): Promise<boolean> {
     const result = await sql<{ isParticipant: boolean }>`
-      select public.is_batch_chat_participant(${batchId}::uuid, ${userId}::uuid) as "isParticipant"
+      select public.is_batch_chat_member(${batchId}::uuid, ${userId}::uuid) as "isParticipant"
     `.execute(this.database.db);
 
     return result.rows[0]?.isParticipant ?? false;
@@ -43,6 +44,16 @@ export class ChatRepository implements ChatRepositoryContract {
     `.execute(this.database.db);
 
     return result.rows[0]?.status;
+  }
+
+  async findChatWindow(batchId: string): Promise<ChatWindow> {
+    const result = await sql<{ open: boolean; expiresAt: string | null }>`
+      select
+        public.batch_chat_is_open(${batchId}::uuid) as "open",
+        public.batch_chat_expires_at(${batchId}::uuid)::text as "expiresAt"
+    `.execute(this.database.db);
+
+    return result.rows[0] ?? { open: false, expiresAt: null };
   }
 
   async ensureAdminParticipant(batchId: string, userId: string): Promise<void> {
@@ -66,12 +77,52 @@ export class ChatRepository implements ChatRepositoryContract {
         sender_label as "senderLabel",
         sender_role as "senderRole",
         body,
+        kind,
+        latitude,
+        longitude,
         created_at::text as "createdAt"
     `.execute(this.database.db);
 
     const row = result.rows[0];
     if (row === undefined) {
       throw new Error('Chat message insert did not return a row.');
+    }
+    return { ...row, mine: true };
+  }
+
+  async insertLocation(
+    batchId: string,
+    senderUserId: string,
+    latitude: number,
+    longitude: number
+  ): Promise<ChatMessage> {
+    // The stamp trigger re-checks that the sender is the rider and the chat is open.
+    const result = await sql<ChatMessageRow>`
+      insert into public.batch_messages (batch_id, sender_user_id, body, kind, latitude, longitude)
+      values (
+        ${batchId}::uuid,
+        ${senderUserId}::uuid,
+        'Shared a location',
+        'location',
+        ${latitude},
+        ${longitude}
+      )
+      returning
+        id::text as "id",
+        batch_id::text as "batchId",
+        sender_user_id::text as "senderUserId",
+        sender_label as "senderLabel",
+        sender_role as "senderRole",
+        body,
+        kind,
+        latitude,
+        longitude,
+        created_at::text as "createdAt"
+    `.execute(this.database.db);
+
+    const row = result.rows[0];
+    if (row === undefined) {
+      throw new Error('Chat location insert did not return a row.');
     }
     return { ...row, mine: true };
   }
@@ -93,6 +144,9 @@ export class ChatRepository implements ChatRepositoryContract {
         sender_label as "senderLabel",
         sender_role as "senderRole",
         body,
+        kind,
+        latitude,
+        longitude,
         created_at::text as "createdAt"
       from public.batch_messages
       where batch_id = ${batchId}::uuid

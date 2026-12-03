@@ -26,6 +26,7 @@ import { createListEnvelope, createSuccessEnvelope } from '../../common/api/resp
 import type { ListEnvelope, SuccessEnvelope } from '../../common/api/response.js';
 import type { AuthenticatedActor } from '../auth/actor-context.js';
 import { CurrentActor } from '../auth/current-actor.decorator.js';
+import { ActorThrottle, ActorThrottleGuard } from '../../common/http/actor-throttle.guard.js';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard.js';
 import {
   ChatBatchIdParamDto,
@@ -33,10 +34,12 @@ import {
   ChatMessageListEnvelopeDto,
   ChatMessageListQueryDto,
   ChatParticipantListEnvelopeDto,
+  ChatStatusEnvelopeDto,
+  SendChatLocationDto,
   SendChatMessageDto
 } from './dto/chat.dto.js';
 import { ChatService } from './chat.service.js';
-import type { ChatMessage, ChatParticipant } from './chat.types.js';
+import type { ChatMessage, ChatParticipant, ChatStatus } from './chat.types.js';
 
 @ApiTags('batch-chat')
 @ApiBearerAuth('supabaseAuth')
@@ -46,6 +49,19 @@ import type { ChatMessage, ChatParticipant } from './chat.types.js';
 @UseGuards(JwtAuthGuard)
 export class ChatController {
   constructor(@Inject(ChatService) private readonly chat: ChatService) {}
+
+  @Get()
+  @ApiParam({ format: 'uuid', name: 'batchId', type: String })
+  @ApiOkResponse({
+    description: 'Whether the chat is open (rider accepted, under 24h) and when it closes.',
+    type: ChatStatusEnvelopeDto
+  })
+  async getStatus(
+    @CurrentActor() actor: AuthenticatedActor,
+    @Param() params: ChatBatchIdParamDto
+  ): Promise<SuccessEnvelope<ChatStatus>> {
+    return createSuccessEnvelope(await this.chat.getStatus(actor, params.batchId));
+  }
 
   @Get('messages')
   @ApiParam({ format: 'uuid', name: 'batchId', type: String })
@@ -68,6 +84,8 @@ export class ChatController {
 
   @Post('messages')
   @HttpCode(201)
+  @UseGuards(ActorThrottleGuard)
+  @ActorThrottle({ max: 30, windowMs: 60_000 })
   @ApiParam({ format: 'uuid', name: 'batchId', type: String })
   @ApiCreatedResponse({
     description: 'Message posted to the batch chat.',
@@ -82,6 +100,28 @@ export class ChatController {
     @Body() input: SendChatMessageDto
   ): Promise<SuccessEnvelope<ChatMessage>> {
     return createSuccessEnvelope(await this.chat.postMessage(actor, params.batchId, input.body));
+  }
+
+  @Post('location')
+  @HttpCode(201)
+  @UseGuards(ActorThrottleGuard)
+  @ActorThrottle({ max: 12, windowMs: 60_000 })
+  @ApiParam({ format: 'uuid', name: 'batchId', type: String })
+  @ApiCreatedResponse({
+    description: 'Rider location pin posted to the batch chat.',
+    type: ChatMessageEnvelopeDto
+  })
+  @ApiBadRequestResponse({ description: 'Invalid coordinates.' })
+  @ApiConflictResponse({ description: 'The batch chat is not open.' })
+  @ApiBody({ type: SendChatLocationDto })
+  async postLocation(
+    @CurrentActor() actor: AuthenticatedActor,
+    @Param() params: ChatBatchIdParamDto,
+    @Body() input: SendChatLocationDto
+  ): Promise<SuccessEnvelope<ChatMessage>> {
+    return createSuccessEnvelope(
+      await this.chat.postLocation(actor, params.batchId, input.latitude, input.longitude)
+    );
   }
 
   @Get('participants')

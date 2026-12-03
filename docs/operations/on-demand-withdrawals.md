@@ -33,6 +33,13 @@ Paystack Transfer from the Meal Direct Paystack balance to their admin-approved 
   delivered order, minus refunds. A refund on an order already withdrawn comes off the next one.
 - Daily settlements are blocked from the cutover date. Settle any earlier days the old way
   (generate → approve; the 03:30 pay-run pays them).
+- **Withdrawal fee.** Paystack bills Meal Direct for every transfer, so the vendor/rider pays it:
+  `withdrawal_fee_small_kobo` (₦10, up to ₦5,000), `withdrawal_fee_medium_kobo` (₦25, up to
+  ₦50,000) and `withdrawal_fee_large_kobo` (₦50, above). It is deducted from the amount sent and
+  recorded as a negative adjustment plus a `withdrawal_fee` settlement line, so `payable` is exactly
+  what reaches the bank. A failed or reversed transfer cancels the withdrawal, so no fee is kept.
+  Set a tier to `0` to absorb that tier. The balance shows `withdrawalFeeKobo` and `receiveKobo`;
+  `amountKobo` in the withdrawal result is what was sent.
 - Payout accounts are verified with the bank (Paystack account resolve) when saved; the bank's
   account name is stored and shown to the reviewing admin. Only an admin-approved account is ever
   paid, and vendors cannot supply their own Paystack recipient code.
@@ -69,7 +76,7 @@ Paystack Transfer from the Meal Direct Paystack balance to their admin-approved 
 | POST   | `/v1/rider/withdrawals`          | rider  |
 
 Balance: `availableKobo`, `pendingKobo` (in hold), `processingKobo` (sent, not yet confirmed),
-`minimumKobo`, `holdMinutes`, `dailyLimitKobo`, `dailyRemainingKobo` (null = no cap), `payoutAccountReady`, `enabled`, `canWithdraw`. Show the Withdraw
+`minimumKobo`, `holdMinutes`, `dailyLimitKobo`, `dailyRemainingKobo` (null = no cap), `withdrawalFeeKobo`, `receiveKobo`, `payoutAccountReady`, `enabled`, `canWithdraw`. Show the Withdraw
 button when `canWithdraw` is true.
 
 Withdraw (no body) returns `{ settlementId, amountKobo, status, reference }` where `status` is

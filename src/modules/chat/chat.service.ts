@@ -9,7 +9,12 @@ import {
 import { ErrorCodes } from '../../common/errors/error-codes.js';
 import type { AuthenticatedActor } from '../auth/actor-context.js';
 import { ChatRepository } from './chat.repository.js';
-import type { ChatMessage, ChatParticipant, ChatRepositoryContract } from './chat.types.js';
+import type {
+  ChatMessage,
+  ChatParticipant,
+  ChatRepositoryContract,
+  ChatStatus
+} from './chat.types.js';
 
 const CLOSED_STATUSES = new Set(['completed', 'cancelled']);
 
@@ -40,7 +45,7 @@ export class ChatService {
     batchId: string,
     body: string
   ): Promise<ChatMessage> {
-    await this.assertParticipant(actor, batchId);
+    await this.assertChatOpen(actor, batchId);
 
     const status = await this.repository.findBatchStatus(batchId);
     if (status !== undefined && CLOSED_STATUSES.has(status)) {
@@ -50,12 +55,42 @@ export class ChatService {
     return this.repository.insertMessage(batchId, actor.userId, body);
   }
 
+  // The rider drops a map pin so everyone on the batch can see where they are.
+  async postLocation(
+    actor: AuthenticatedActor,
+    batchId: string,
+    latitude: number,
+    longitude: number
+  ): Promise<ChatMessage> {
+    if (actor.role !== 'rider') {
+      throw forbidden('Only the rider can share a location in the batch chat.');
+    }
+    await this.assertChatOpen(actor, batchId);
+
+    const status = await this.repository.findBatchStatus(batchId);
+    if (status !== undefined && CLOSED_STATUSES.has(status)) {
+      throw conflict('This batch chat is closed.');
+    }
+
+    return this.repository.insertLocation(batchId, actor.userId, latitude, longitude);
+  }
+
+  // Whether the chat is open and until when, so apps can show "closes in Xh" or "opens when
+  // your rider accepts". Never throws for a closed chat; only for a non-participant.
+  async getStatus(actor: AuthenticatedActor, batchId: string): Promise<ChatStatus> {
+    await this.assertParticipant(actor, batchId);
+    const window = await this.repository.findChatWindow(batchId);
+    const status = await this.repository.findBatchStatus(batchId);
+    const finished = status !== undefined && CLOSED_STATUSES.has(status);
+    return { ...window, canPost: window.open && !finished };
+  }
+
   async listMessages(
     actor: AuthenticatedActor,
     batchId: string,
     input: CursorPaginationInput
   ): Promise<CursorPage<ChatMessage>> {
-    await this.assertParticipant(actor, batchId);
+    await this.assertChatOpen(actor, batchId);
 
     const normalized = normalizeCursorPagination(input);
     if (normalized.cursor !== undefined) {
@@ -70,7 +105,7 @@ export class ChatService {
   }
 
   async listParticipants(actor: AuthenticatedActor, batchId: string): Promise<ChatParticipant[]> {
-    await this.assertParticipant(actor, batchId);
+    await this.assertChatOpen(actor, batchId);
     return this.repository.listParticipants(batchId);
   }
 
@@ -106,6 +141,19 @@ export class ChatService {
     }
     await this.repository.ensureAdminParticipant(batchId, adminUserId);
     return this.repository.insertMessage(batchId, adminUserId, body);
+  }
+
+  // On the batch AND the chat is open: it opens when the rider accepts and closes after the TTL.
+  private async assertChatOpen(actor: AuthenticatedActor, batchId: string): Promise<void> {
+    await this.assertParticipant(actor, batchId);
+    const window = await this.repository.findChatWindow(batchId);
+    if (!window.open) {
+      throw conflict(
+        window.expiresAt === null
+          ? 'This chat opens as soon as the rider accepts the delivery batch.'
+          : 'This chat has closed. Batch chats are removed 24 hours after the rider accepts.'
+      );
+    }
   }
 
   private async assertParticipant(actor: AuthenticatedActor, batchId: string): Promise<void> {

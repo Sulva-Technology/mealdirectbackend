@@ -3,7 +3,7 @@ begin;
 create extension if not exists pgtap with schema extensions;
 set search_path = public, extensions;
 
-select plan(16);
+select plan(19);
 
 -- On-demand withdrawals (20261022000100). Fixtures reuse the seed FK rows tests 101-105 use and
 -- a fresh service date (current_date + 5). Everything rolls back.
@@ -21,6 +21,11 @@ update public.platform_settings set value = to_jsonb(120) where key = 'withdrawa
 -- 20261203000100 adds a longer first-withdrawal hold; switch it off here so these fixtures
 -- (delivered 3h ago) stay withdrawable. It is exercised explicitly near the end.
 update public.platform_settings set value = to_jsonb(0) where key = 'withdrawal_first_hold_minutes';
+
+-- 20261203000300 charges a transfer fee; zero it here so the amounts below stay exact. The fee
+-- itself is exercised explicitly near the end.
+update public.platform_settings set value = to_jsonb(0)
+where key in ('withdrawal_fee_small_kobo', 'withdrawal_fee_medium_kobo', 'withdrawal_fee_large_kobo');
 
 -- Seed orders for this vendor must not leak into the amounts: keep them inside the hold.
 update public.orders set delivered_at = now()
@@ -192,6 +197,42 @@ select is(
   public.withdrawal_today_total_kobo(null, '32111111-1111-1111-1111-111111111111'),
   15000,
   'daily total is tracked per beneficiary'
+);
+
+-- 9c) Withdrawal fee (20261203000300): Paystack's NGN tiers, passed on to the beneficiary.
+update public.platform_settings set value = to_jsonb(1000) where key = 'withdrawal_fee_small_kobo';
+update public.platform_settings set value = to_jsonb(2500) where key = 'withdrawal_fee_medium_kobo';
+update public.platform_settings set value = to_jsonb(5000) where key = 'withdrawal_fee_large_kobo';
+
+select is(
+  public.withdrawal_fee_kobo(300000)::text || '/' || public.withdrawal_fee_kobo(500001)::text
+    || '/' || public.withdrawal_fee_kobo(5000001)::text,
+  '1000/2500/5000',
+  'fee follows the small / medium / large tiers'
+);
+
+select is(public.withdrawal_fee_kobo(0), 0, 'no fee on a zero amount');
+
+-- A vendor withdrawal now pays the fee: new earnings -> payable = earnings - fee, fee line recorded.
+update public.orders set delivered_at = now() - interval '3 hours'
+where id = 'cccccccc-cccc-cccc-cccc-cccccccc1303';
+update public.platform_settings set value = to_jsonb(10000) where key = 'withdrawal_min_kobo';
+select public.request_withdrawal(
+  '31111111-1111-1111-1111-111111111111', null, 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaa2');
+
+select ok(
+  exists (
+    select 1
+    from public.settlements s
+    join public.settlement_lines l on l.settlement_id = s.id
+    where s.vendor_id = '31111111-1111-1111-1111-111111111111'
+      and s.kind = 'on_demand'
+      and l.line_type = 'withdrawal_fee'
+      and l.amount_kobo < 0
+      and s.adjustments_kobo = l.amount_kobo
+      and s.payable_kobo = (select sum(x.amount_kobo) from public.settlement_lines x where x.settlement_id = s.id)
+  ),
+  'withdrawal fee is a negative line and adjustment; payable equals the sum of its lines'
 );
 
 -- 10) Without a cutover date, on-demand is off.

@@ -46,8 +46,11 @@ export class WithdrawalsService {
 
   async getBalance(actor: AuthenticatedActor): Promise<WithdrawalBalance> {
     const balance = await this.repository.getBalance(await this.resolveBeneficiary(actor));
+    const withdrawalFeeKobo = await this.repository.getWithdrawalFee(balance.availableKobo);
     return {
       ...balance,
+      withdrawalFeeKobo,
+      receiveKobo: Math.max(balance.availableKobo - withdrawalFeeKobo, 0),
       enabled: balance.enabled && this.payoutsEnabled(),
       canWithdraw:
         balance.enabled &&

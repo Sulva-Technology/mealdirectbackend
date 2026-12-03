@@ -2793,6 +2793,32 @@ paths:
           description: Batch not found for this vendor.
       security: *a73
       tags: *a74
+  /v1/batches/{batchId}/chat:
+    get:
+      operationId: ChatController_getStatus
+      parameters:
+        - name: batchId
+          required: true
+          in: path
+          schema:
+            format: uuid
+            type: string
+      responses:
+        '200':
+          description: Whether the chat is open (rider accepted, under 24h) and when it
+            closes.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ChatStatusEnvelopeDto'
+        '401': &a75
+          description: Missing, invalid, or expired Supabase JWT.
+        '403': &a76
+          description: Caller is not a participant of this batch chat.
+      security: &a77
+        - supabaseAuth: []
+      tags: &a78
+        - batch-chat
   /v1/batches/{batchId}/chat/messages:
     get:
       operationId: ChatController_listMessages
@@ -2812,14 +2838,10 @@ paths:
                 $ref: '#/components/schemas/ChatMessageListEnvelopeDto'
         '400':
           description: Invalid cursor or limit.
-        '401': &a75
-          description: Missing, invalid, or expired Supabase JWT.
-        '403': &a76
-          description: Caller is not a participant of this batch chat.
-      security: &a77
-        - supabaseAuth: []
-      tags: &a78
-        - batch-chat
+        '401': *a75
+        '403': *a76
+      security: *a77
+      tags: *a78
     post:
       operationId: ChatController_postMessage
       parameters:
@@ -2848,6 +2870,37 @@ paths:
         '403': *a76
         '409':
           description: The batch chat is closed.
+      security: *a77
+      tags: *a78
+  /v1/batches/{batchId}/chat/location:
+    post:
+      operationId: ChatController_postLocation
+      parameters:
+        - name: batchId
+          required: true
+          in: path
+          schema:
+            format: uuid
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SendChatLocationDto'
+      responses:
+        '201':
+          description: Rider location pin posted to the batch chat.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ChatMessageEnvelopeDto'
+        '400':
+          description: Invalid coordinates.
+        '401': *a75
+        '403': *a76
+        '409':
+          description: The batch chat is not open.
       security: *a77
       tags: *a78
   /v1/batches/{batchId}/chat/participants:
@@ -8489,6 +8542,30 @@ components:
           $ref: '#/components/schemas/BatchDetailDto'
       required:
         - data
+    ChatStatusDto:
+      type: object
+      properties:
+        open:
+          type: boolean
+          description: True from the rider accepting the batch until the chat expires.
+        expiresAt:
+          type: string
+          description: When the chat closes; null until a rider accepts the batch.
+          nullable: true
+        canPost:
+          type: boolean
+          description: The caller may post right now.
+      required:
+        - open
+        - expiresAt
+        - canPost
+    ChatStatusEnvelopeDto:
+      type: object
+      properties:
+        data:
+          $ref: '#/components/schemas/ChatStatusDto'
+      required:
+        - data
     ChatMessageDto:
       type: object
       properties:
@@ -8509,8 +8586,20 @@ components:
             - rider
             - customer
             - vendor
+            - admin
         body:
           type: string
+        kind:
+          type: string
+          enum:
+            - text
+            - location
+        latitude:
+          type: number
+          nullable: true
+        longitude:
+          type: number
+          nullable: true
         createdAt:
           type: string
         mine:
@@ -8522,6 +8611,9 @@ components:
         - senderLabel
         - senderRole
         - body
+        - kind
+        - latitude
+        - longitude
         - createdAt
         - mine
     ChatMessageListEnvelopeDto:
@@ -8549,6 +8641,20 @@ components:
           $ref: '#/components/schemas/ChatMessageDto'
       required:
         - data
+    SendChatLocationDto:
+      type: object
+      properties:
+        latitude:
+          type: number
+          maximum: 90
+          minimum: -90
+        longitude:
+          type: number
+          maximum: 180
+          minimum: -180
+      required:
+        - latitude
+        - longitude
     ChatParticipantDto:
       type: object
       properties:
@@ -9618,6 +9724,14 @@ components:
           description: Still withdrawable today under the daily cap, or null when there is
             no cap.
           nullable: true
+        withdrawalFeeKobo:
+          type: number
+          description: Fee taken from a withdrawal of the available balance (passes on
+            Paystack's transfer fee).
+        receiveKobo:
+          type: number
+          description: 'What would reach the bank: available minus the fee. 0 when nothing
+            is withdrawable.'
         payoutAccountReady:
           type: boolean
           description: An admin-approved payout bank account is on file.
@@ -9635,6 +9749,8 @@ components:
         - holdMinutes
         - dailyLimitKobo
         - dailyRemainingKobo
+        - withdrawalFeeKobo
+        - receiveKobo
         - payoutAccountReady
         - enabled
         - canWithdraw
@@ -9654,6 +9770,7 @@ components:
           description: On-demand settlement created for this withdrawal.
         amountKobo:
           type: number
+          description: 'Amount sent to the bank: earnings minus the withdrawal fee.'
         status:
           type: string
           enum:
