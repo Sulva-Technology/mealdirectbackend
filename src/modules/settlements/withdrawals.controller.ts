@@ -11,6 +11,7 @@ import {
 
 import { createSuccessEnvelope } from '../../common/api/response.js';
 import type { SuccessEnvelope } from '../../common/api/response.js';
+import { ActorThrottle, ActorThrottleGuard } from '../../common/http/actor-throttle.guard.js';
 import { CurrentActor } from '../auth/current-actor.decorator.js';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard.js';
 import { RequireRoles } from '../auth/roles.decorator.js';
@@ -49,6 +50,8 @@ export class VendorWithdrawalsController {
 
   @Post()
   @HttpCode(200)
+  @UseGuards(ActorThrottleGuard)
+  @ActorThrottle({ max: 3, windowMs: 60_000 })
   @ApiOkResponse({ description: requestDescription, type: WithdrawalResultEnvelopeDto })
   @ApiBadRequestResponse({ description: rejectedDescription })
   @ApiServiceUnavailableResponse({ description: unavailableDescription })
@@ -79,6 +82,8 @@ export class RiderWithdrawalsController {
 
   @Post()
   @HttpCode(200)
+  @UseGuards(ActorThrottleGuard)
+  @ActorThrottle({ max: 3, windowMs: 60_000 })
   @ApiOkResponse({ description: requestDescription, type: WithdrawalResultEnvelopeDto })
   @ApiBadRequestResponse({ description: rejectedDescription })
   @ApiServiceUnavailableResponse({ description: unavailableDescription })

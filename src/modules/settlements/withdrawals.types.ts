@@ -12,7 +12,12 @@ export type WithdrawalBalance = {
   // Withdrawals sent to Paystack and not yet confirmed.
   processingKobo: number;
   minimumKobo: number;
+  // Hold that applies to this beneficiary (longer until their first paid settlement).
   holdMinutes: number;
+  // Most that may be withdrawn per Lagos day; 0 means no cap.
+  dailyLimitKobo: number;
+  // Still allowed today under the cap, or null when there is no cap.
+  dailyRemainingKobo: number | null;
   payoutAccountReady: boolean;
   enabled: boolean;
   canWithdraw: boolean;
@@ -21,7 +26,7 @@ export type WithdrawalBalance = {
 export type WithdrawalRequestOutcome =
   | { outcome: 'created'; settlementId: string; amountKobo: number }
   | {
-      outcome: 'disabled' | 'no_payout_account' | 'below_minimum';
+      outcome: 'disabled' | 'no_payout_account' | 'below_minimum' | 'over_limit';
       amountKobo: number;
       minimumKobo: number;
     };

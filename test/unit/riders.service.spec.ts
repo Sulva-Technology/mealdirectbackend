@@ -239,6 +239,7 @@ function createPaystack() {
     initializeTransaction: vi.fn(),
     verifyTransaction: vi.fn(),
     createRefund: vi.fn(),
+    resolveAccount: vi.fn().mockResolvedValue({ accountName: 'Resolved Holder' }),
     createTransferRecipient: vi.fn().mockResolvedValue({
       recipientCode: 'RCP_rider',
       providerPayload: {}
@@ -510,18 +511,35 @@ describe('RidersService', () => {
     });
 
     expect(paystack.createTransferRecipient).toHaveBeenCalledWith({
-      name: 'Ada Rider',
+      name: 'Resolved Holder',
       accountNumber: '0123453210',
       bankCode: '058',
       currency: 'NGN'
     });
     expect(repository.upsertPayoutAccount).toHaveBeenCalledWith(riderId, {
-      accountName: 'Ada Rider',
+      accountName: 'Resolved Holder',
       bankName: 'Test Bank',
       bankCode: '058',
       maskedAccountNumber: '******3210',
       paystackRecipientCode: 'RCP_rider'
     });
+  });
+
+  it('rejects a payout account the bank cannot verify and creates nothing', async () => {
+    paystack.resolveAccount = vi
+      .fn()
+      .mockRejectedValue(new Error('Could not resolve account name'));
+
+    await expect(
+      service.upsertPayoutAccount(actor, {
+        accountName: 'Ada Rider',
+        accountNumber: '0123453210',
+        bankCode: '058',
+        bankName: 'Test Bank'
+      })
+    ).rejects.toBeInstanceOf(BadRequestException);
+    expect(paystack.createTransferRecipient).not.toHaveBeenCalled();
+    expect(repository.upsertPayoutAccount).not.toHaveBeenCalled();
   });
 
   it('does not provision a recipient when bank code is omitted', async () => {

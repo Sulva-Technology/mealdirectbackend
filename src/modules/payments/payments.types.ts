@@ -165,6 +165,15 @@ export type PaystackRecipientInput = {
   currency: string;
 };
 
+export type PaystackResolveAccountInput = {
+  accountNumber: string;
+  bankCode: string;
+};
+
+export type PaystackResolveAccountResult = {
+  accountName: string;
+};
+
 export type PaystackRecipientResult = {
   recipientCode: string;
   providerPayload: Record<string, unknown>;
@@ -229,6 +238,7 @@ export type PaystackClientContract = {
   initializeTransaction: (input: PaystackInitializeInput) => Promise<PaystackInitializeResult>;
   verifyTransaction: (reference: string) => Promise<PaystackVerifyResult>;
   createRefund: (input: PaystackRefundInput) => Promise<PaystackRefundResult>;
+  resolveAccount: (input: PaystackResolveAccountInput) => Promise<PaystackResolveAccountResult>;
   createTransferRecipient: (input: PaystackRecipientInput) => Promise<PaystackRecipientResult>;
   fetchTransferRecipient: (recipientCode: string) => Promise<PaystackRecipientDetails>;
   initiateTransfer: (input: PaystackTransferInput) => Promise<PaystackTransferResult>;

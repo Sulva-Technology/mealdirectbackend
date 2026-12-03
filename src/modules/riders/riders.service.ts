@@ -241,9 +241,25 @@ export class RidersService {
   ): Promise<RiderPayoutAccountView> {
     const profile = await this.resolveRiderProfile(actor, { requireActiveVerified: false });
 
-    const accountName = input.accountName.trim();
     const bankCode = input.bankCode?.trim();
     const maskedAccountNumber = maskAccountNumber(input.accountNumber);
+
+    // The bank's own account name is the source of truth: it is what the reviewing admin sees
+    // and what the transfer recipient is created under, never free text from the caller.
+    let accountName = input.accountName.trim();
+    if (bankCode !== undefined) {
+      try {
+        accountName = (
+          await this.paystack.resolveAccount({ accountNumber: input.accountNumber, bankCode })
+        ).accountName;
+      } catch {
+        throw new BadRequestException({
+          code: ErrorCodes.VALIDATION_FAILED,
+          message:
+            'We could not verify that bank account. Check the account number and bank, then try again.'
+        });
+      }
+    }
 
     const recipient =
       bankCode === undefined

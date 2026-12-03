@@ -20,6 +20,19 @@ export class WithdrawalBalanceDto {
   @ApiProperty({ example: 120, type: Number })
   holdMinutes!: number;
 
+  @ApiProperty({
+    description: 'Most withdrawable per Lagos day, in kobo. 0 means no cap.',
+    type: Number
+  })
+  dailyLimitKobo!: number;
+
+  @ApiProperty({
+    description: 'Still withdrawable today under the daily cap, or null when there is no cap.',
+    nullable: true,
+    type: Number
+  })
+  dailyRemainingKobo!: number | null;
+
   @ApiProperty({ description: 'An admin-approved payout bank account is on file.', type: Boolean })
   payoutAccountReady!: boolean;
 

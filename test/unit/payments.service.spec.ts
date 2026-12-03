@@ -113,6 +113,7 @@ function createPaystack(): PaystackClientContract {
       status: 'success',
       transactionId: '4099260516'
     }),
+    resolveAccount: vi.fn().mockResolvedValue({ accountName: 'Resolved Holder' }),
     createTransferRecipient: vi.fn().mockResolvedValue({
       providerPayload: { status: true },
       recipientCode: 'RCP_test'

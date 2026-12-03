@@ -21,16 +21,27 @@ Paystack Transfer from the Meal Direct Paystack balance to their admin-approved 
 
 ## Rules
 
-| Setting (`platform_settings`)  | Default     | Meaning                                                                               |
-| ------------------------------ | ----------- | ------------------------------------------------------------------------------------- |
-| `on_demand_payouts_start_date` | JSON `null` | Daily settlements continue until operations sets a cutover date in YYYY-MM-DD format. |
-| `withdrawal_hold_minutes`      | `120`       | Wait after delivery before earnings can be withdrawn.                                 |
-| `withdrawal_min_kobo`          | `100000`    | Minimum withdrawal (₦1,000). Meal Direct absorbs the fee.                             |
+| Setting (`platform_settings`)   | Default     | Meaning                                                                                                                                                           |
+| ------------------------------- | ----------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `on_demand_payouts_start_date`  | JSON `null` | Daily settlements continue until operations sets a cutover date in YYYY-MM-DD format.                                                                             |
+| `withdrawal_hold_minutes`       | `120`       | Wait after delivery before earnings can be withdrawn.                                                                                                             |
+| `withdrawal_min_kobo`           | `100000`    | Minimum withdrawal (₦1,000). Meal Direct absorbs the fee.                                                                                                         |
+| `withdrawal_first_hold_minutes` | `1440`      | Hold for a vendor/rider with no paid settlement yet (first withdrawal), then the normal hold applies.                                                             |
+| `withdrawal_daily_max_kobo`     | `100000000` | Most one vendor/rider may withdraw per Lagos day (₦1,000,000). `0` = no cap. A request above the remaining cap is refused (`400`); raise the setting to allow it. |
 
 - A withdrawal takes the whole available balance: food, delivery share and takeaway fee per
   delivered order, minus refunds. A refund on an order already withdrawn comes off the next one.
 - Daily settlements are blocked from the cutover date. Settle any earlier days the old way
   (generate → approve; the 03:30 pay-run pays them).
+- Payout accounts are verified with the bank (Paystack account resolve) when saved; the bank's
+  account name is stored and shown to the reviewing admin. Only an admin-approved account is ever
+  paid, and vendors cannot supply their own Paystack recipient code.
+- Withdrawals (3 per minute) and payout-account edits (5 per 10 minutes) are rate limited per user.
+- If Paystack's answer to a transfer is unknown (timeout, 5xx, rate limit), the withdrawal stays
+  "processing" and is never released until Paystack answers 404 for its reference, so the same
+  money cannot be paid twice.
+- Riders keep their delivery share once a delivery is completed; a customer refund is deducted
+  from the vendor's earnings only. Change this in `rider_withdrawable_lines` if policy changes.
 - A failed or reversed transfer cancels the withdrawal and returns the earnings to the balance.
 
 ## Schema rollout
@@ -58,7 +69,7 @@ Paystack Transfer from the Meal Direct Paystack balance to their admin-approved 
 | POST   | `/v1/rider/withdrawals`          | rider  |
 
 Balance: `availableKobo`, `pendingKobo` (in hold), `processingKobo` (sent, not yet confirmed),
-`minimumKobo`, `holdMinutes`, `payoutAccountReady`, `enabled`, `canWithdraw`. Show the Withdraw
+`minimumKobo`, `holdMinutes`, `dailyLimitKobo`, `dailyRemainingKobo` (null = no cap), `payoutAccountReady`, `enabled`, `canWithdraw`. Show the Withdraw
 button when `canWithdraw` is true.
 
 Withdraw (no body) returns `{ settlementId, amountKobo, status, reference }` where `status` is

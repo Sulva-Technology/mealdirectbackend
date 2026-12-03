@@ -16,6 +16,8 @@ import type {
   PaystackRecipientResult,
   PaystackRefundInput,
   PaystackRefundResult,
+  PaystackResolveAccountInput,
+  PaystackResolveAccountResult,
   PaystackTransferInput,
   PaystackTransferResult,
   PaystackVerifyResult
@@ -188,6 +190,24 @@ export class PaystackClient implements PaystackClientContract {
       providerPayload: this.providerPayload(envelope),
       status
     };
+  }
+
+  // Ask the bank who owns the account, so payouts only ever target a verified holder.
+  async resolveAccount(input: PaystackResolveAccountInput): Promise<PaystackResolveAccountResult> {
+    const query = new URLSearchParams({
+      account_number: input.accountNumber,
+      bank_code: input.bankCode
+    });
+    const envelope = await this.request(`/bank/resolve?${query.toString()}`, { method: 'GET' });
+
+    if (!isRecord(envelope.data)) {
+      throw badGateway('Paystack account lookup returned an invalid response.');
+    }
+    const accountName = stringFrom(envelope.data.account_name);
+    if (accountName === undefined || accountName.length === 0) {
+      throw badGateway('Paystack account lookup was missing the account name.');
+    }
+    return { accountName };
   }
 
   async createTransferRecipient(input: PaystackRecipientInput): Promise<PaystackRecipientResult> {

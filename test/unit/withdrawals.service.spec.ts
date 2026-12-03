@@ -40,6 +40,8 @@ function makeRepository(
       processingKobo: 0,
       minimumKobo: 100000,
       holdMinutes: 120,
+      dailyLimitKobo: 100000000,
+      dailyRemainingKobo: 100000000,
       payoutAccountReady: true,
       enabled: true
     }),
@@ -71,6 +73,8 @@ describe('WithdrawalsService', () => {
         processingKobo: 0,
         minimumKobo: 100000,
         holdMinutes: 120,
+        dailyLimitKobo: 100000000,
+        dailyRemainingKobo: 100000000,
         payoutAccountReady: true,
         enabled: true
       })
@@ -86,6 +90,42 @@ describe('WithdrawalsService', () => {
         )
       ).canWithdraw
     ).toBe(false);
+  });
+
+  it('cannot withdraw more than is left under the daily cap', async () => {
+    const repository = makeRepository({
+      getBalance: vi.fn().mockResolvedValue({
+        availableKobo: 250000,
+        pendingKobo: 0,
+        processingKobo: 0,
+        minimumKobo: 100000,
+        holdMinutes: 120,
+        dailyLimitKobo: 1000000,
+        dailyRemainingKobo: 200000,
+        payoutAccountReady: true,
+        enabled: true
+      })
+    });
+
+    const balance = await new WithdrawalsService(makeEnv(), repository, makePayouts()).getBalance(
+      vendor
+    );
+
+    expect(balance.canWithdraw).toBe(false);
+  });
+
+  it('refuses a withdrawal above the daily cap and never calls Paystack', async () => {
+    const payouts = makePayouts();
+    const repository = makeRepository({
+      requestWithdrawal: vi
+        .fn()
+        .mockResolvedValue({ outcome: 'over_limit', amountKobo: 200000, minimumKobo: 100000 })
+    });
+
+    await expect(
+      new WithdrawalsService(makeEnv(), repository, payouts).requestWithdrawal(vendor)
+    ).rejects.toThrow(/daily limit/);
+    expect(payouts.payWithdrawal).not.toHaveBeenCalled();
   });
 
   it('creates the vendor withdrawal and pays it immediately', async () => {

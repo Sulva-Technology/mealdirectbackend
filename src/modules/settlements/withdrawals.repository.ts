@@ -11,6 +11,7 @@ import type {
 
 const DEFAULT_MINIMUM_KOBO = 100000;
 const DEFAULT_HOLD_MINUTES = 120;
+const DEFAULT_DAILY_LIMIT_KOBO = 100000000;
 
 @Injectable()
 export class WithdrawalsRepository implements WithdrawalsRepositoryContract {
@@ -49,6 +50,8 @@ export class WithdrawalsRepository implements WithdrawalsRepositoryContract {
         processingKobo: 0,
         minimumKobo: DEFAULT_MINIMUM_KOBO,
         holdMinutes: DEFAULT_HOLD_MINUTES,
+        dailyLimitKobo: DEFAULT_DAILY_LIMIT_KOBO,
+        dailyRemainingKobo: DEFAULT_DAILY_LIMIT_KOBO,
         payoutAccountReady: false,
         enabled: false
       };
@@ -60,7 +63,9 @@ export class WithdrawalsRepository implements WithdrawalsRepositoryContract {
     const result = await sql<Omit<WithdrawalBalance, 'canWithdraw'>>`
       with settings as (
         select
-          public.platform_setting_int('withdrawal_hold_minutes', ${DEFAULT_HOLD_MINUTES}) as hold_minutes,
+          public.withdrawal_hold_minutes(${vendorId}::uuid, ${riderId}::uuid) as hold_minutes,
+          public.platform_setting_int('withdrawal_daily_max_kobo', ${DEFAULT_DAILY_LIMIT_KOBO}) as daily_limit_kobo,
+          public.withdrawal_today_total_kobo(${vendorId}::uuid, ${riderId}::uuid) as today_total_kobo,
           public.platform_setting_int('withdrawal_min_kobo', ${DEFAULT_MINIMUM_KOBO}) as minimum_kobo,
           public.on_demand_payouts_start_date() is not null as enabled
       ),
@@ -103,6 +108,11 @@ export class WithdrawalsRepository implements WithdrawalsRepositoryContract {
         ), 0)::integer as "processingKobo",
         st.minimum_kobo as "minimumKobo",
         st.hold_minutes as "holdMinutes",
+        st.daily_limit_kobo as "dailyLimitKobo",
+        case
+          when st.daily_limit_kobo > 0
+            then greatest(st.daily_limit_kobo - st.today_total_kobo, 0)
+        end as "dailyRemainingKobo",
         exists (
           select 1 from public.vendor_payout_accounts vpa
           where vpa.vendor_id = ${vendorId}::uuid

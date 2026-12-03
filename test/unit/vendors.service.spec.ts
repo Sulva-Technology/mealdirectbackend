@@ -173,6 +173,7 @@ function createPaystack(): PaystackClientContract {
     initializeTransaction: vi.fn(),
     verifyTransaction: vi.fn(),
     createRefund: vi.fn(),
+    resolveAccount: vi.fn().mockResolvedValue({ accountName: 'Resolved Holder' }),
     createTransferRecipient: vi.fn().mockResolvedValue({
       recipientCode: 'RCP_provisioned',
       providerPayload: {}
@@ -343,25 +344,42 @@ describe('VendorsService', () => {
 
   it('provisions a Paystack recipient from the full account number and stores only the mask', async () => {
     await service.upsertPayoutAccount(actor, vendorId, {
-      accountName: 'Ada Kitchen',
+      accountName: 'Resolved Holder',
       accountNumber: '0123453210',
       bankCode: '001',
       bankName: 'Test Bank'
     });
 
     expect(paystack.createTransferRecipient).toHaveBeenCalledWith({
-      name: 'Ada Kitchen',
+      name: 'Resolved Holder',
       accountNumber: '0123453210',
       bankCode: '001',
       currency: 'NGN'
     });
     expect(repository.upsertPayoutAccount).toHaveBeenCalledWith(vendorId, {
-      accountName: 'Ada Kitchen',
+      accountName: 'Resolved Holder',
       bankCode: '001',
       bankName: 'Test Bank',
       maskedAccountNumber: '******3210',
       paystackRecipientCode: 'RCP_provisioned'
     });
+  });
+
+  it('rejects a payout account the bank cannot verify and creates nothing', async () => {
+    paystack.resolveAccount = vi
+      .fn()
+      .mockRejectedValue(new Error('Could not resolve account name'));
+
+    await expect(
+      service.upsertPayoutAccount(actor, vendorId, {
+        accountName: 'Ada Kitchen',
+        accountNumber: '0123453210',
+        bankCode: '001',
+        bankName: 'Test Bank'
+      })
+    ).rejects.toBeInstanceOf(BadRequestException);
+    expect(paystack.createTransferRecipient).not.toHaveBeenCalled();
+    expect(repository.upsertPayoutAccount).not.toHaveBeenCalled();
   });
 
   it('ignores a vendor-supplied recipient code and provisions one from the account number', async () => {

@@ -53,7 +53,8 @@ export class WithdrawalsService {
         balance.enabled &&
         this.payoutsEnabled() &&
         balance.payoutAccountReady &&
-        balance.availableKobo >= balance.minimumKobo
+        balance.availableKobo >= balance.minimumKobo &&
+        (balance.dailyRemainingKobo === null || balance.availableKobo <= balance.dailyRemainingKobo)
     };
   }
 
@@ -71,6 +72,11 @@ export class WithdrawalsService {
       if (request.outcome === 'no_payout_account') {
         throw badRequest(
           'Add a payout bank account and wait for it to be approved before withdrawing.'
+        );
+      }
+      if (request.outcome === 'over_limit') {
+        throw badRequest(
+          `This withdrawal is above your daily limit. You can withdraw up to ${naira(request.amountKobo)} more today; contact support to withdraw a larger amount.`
         );
       }
       throw badRequest(

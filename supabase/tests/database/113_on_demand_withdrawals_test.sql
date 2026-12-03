@@ -3,7 +3,7 @@ begin;
 create extension if not exists pgtap with schema extensions;
 set search_path = public, extensions;
 
-select plan(13);
+select plan(16);
 
 -- On-demand withdrawals (20261022000100). Fixtures reuse the seed FK rows tests 101-105 use and
 -- a fresh service date (current_date + 5). Everything rolls back.
@@ -18,6 +18,9 @@ select is(public.on_demand_payouts_start_date(), null::date, 'fresh schema leave
 update public.platform_settings set value = to_jsonb(current_date + 5) where key = 'on_demand_payouts_start_date';
 update public.platform_settings set value = to_jsonb(10000) where key = 'withdrawal_min_kobo';
 update public.platform_settings set value = to_jsonb(120) where key = 'withdrawal_hold_minutes';
+-- 20261203000100 adds a longer first-withdrawal hold; switch it off here so these fixtures
+-- (delivered 3h ago) stay withdrawable. It is exercised explicitly near the end.
+update public.platform_settings set value = to_jsonb(0) where key = 'withdrawal_first_hold_minutes';
 
 -- Seed orders for this vendor must not leak into the amounts: keep them inside the hold.
 update public.orders set delivered_at = now()
@@ -167,6 +170,28 @@ select throws_ok(
   '23514',
   null,
   'daily settlement is refused from the on-demand cutover date'
+);
+
+-- 9b) Withdrawal limits (20261203000100). The vendor has a paid settlement, the rider does not.
+update public.platform_settings set value = to_jsonb(1440) where key = 'withdrawal_first_hold_minutes';
+
+select is(
+  public.withdrawal_hold_minutes('31111111-1111-1111-1111-111111111111', null)
+    || ':' || public.withdrawal_hold_minutes(null, '32111111-1111-1111-1111-111111111111'),
+  '120:1440',
+  'normal hold once a settlement has been paid, longer first hold before that'
+);
+
+select is(
+  public.withdrawal_today_total_kobo('31111111-1111-1111-1111-111111111111', null),
+  205000,
+  'daily total counts live on-demand withdrawals and ignores the cancelled one'
+);
+
+select is(
+  public.withdrawal_today_total_kobo(null, '32111111-1111-1111-1111-111111111111'),
+  15000,
+  'daily total is tracked per beneficiary'
 );
 
 -- 10) Without a cutover date, on-demand is off.

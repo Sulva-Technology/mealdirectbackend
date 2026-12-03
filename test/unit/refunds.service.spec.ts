@@ -62,6 +62,7 @@ function createPaystack(): PaystackClientContract {
     }),
     initializeTransaction: vi.fn(),
     verifyTransaction: vi.fn(),
+    resolveAccount: vi.fn().mockResolvedValue({ accountName: 'Resolved Holder' }),
     createTransferRecipient: vi.fn(),
     fetchTransferRecipient: vi.fn(),
     initiateTransfer: vi.fn(),

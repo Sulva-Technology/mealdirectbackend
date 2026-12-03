@@ -407,12 +407,16 @@ export class VendorsService {
     // is still in hand — it is masked before storage and never persisted, so payouts
     // can only reference the recipient code, not re-derive the account number later.
     let recipientCode = suppliedRecipientCode;
+    let verifiedAccountName = accountName;
     if (recipientCode === undefined) {
       if (bankCode === undefined || bankCode.length === 0) {
         throw badRequest('bankCode is required to provision payouts for this account.');
       }
+      // The bank's own account name is the source of truth: it is what the reviewing admin
+      // sees and what the transfer recipient is created under, never free text from the caller.
+      verifiedAccountName = await this.verifiedAccountName(input.accountNumber, bankCode);
       const recipient = await this.paystack.createTransferRecipient({
-        name: accountName,
+        name: verifiedAccountName,
         accountNumber: input.accountNumber,
         bankCode,
         currency: 'NGN'
@@ -421,12 +425,22 @@ export class VendorsService {
     }
 
     return this.repository.upsertPayoutAccount(vendorId, {
-      accountName,
+      accountName: verifiedAccountName,
       bankName,
       maskedAccountNumber: maskAccountNumber(input.accountNumber),
       paystackRecipientCode: recipientCode,
       ...(bankCode === undefined ? {} : { bankCode })
     });
+  }
+
+  private async verifiedAccountName(accountNumber: string, bankCode: string): Promise<string> {
+    try {
+      return (await this.paystack.resolveAccount({ accountNumber, bankCode })).accountName;
+    } catch {
+      throw badRequest(
+        'We could not verify that bank account. Check the account number and bank, then try again.'
+      );
+    }
   }
 
   async getMenuMetadata(actor: AuthenticatedActor, vendorId: string): Promise<MenuMetadata> {

@@ -48,6 +48,7 @@ function makePaystack(): PaystackClientContract {
     initializeTransaction: vi.fn(),
     verifyTransaction: vi.fn(),
     createRefund: vi.fn(),
+    resolveAccount: vi.fn().mockResolvedValue({ accountName: 'Resolved Holder' }),
     createTransferRecipient: vi.fn(),
     fetchTransferRecipient: vi.fn().mockResolvedValue({
       accountNumber: '0123456789',

@@ -26,6 +26,7 @@ import {
 import { createListEnvelope, createSuccessEnvelope } from '../../common/api/response.js';
 import type { ListEnvelope, SuccessEnvelope } from '../../common/api/response.js';
 import { CurrentActor } from '../auth/current-actor.decorator.js';
+import { ActorThrottle, ActorThrottleGuard } from '../../common/http/actor-throttle.guard.js';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard.js';
 import { RequireRoles } from '../auth/roles.decorator.js';
 import { RolesGuard } from '../auth/roles.guard.js';
@@ -185,6 +186,8 @@ export class VendorsController {
     );
   }
 
+  @UseGuards(ActorThrottleGuard)
+  @ActorThrottle({ max: 5, windowMs: 10 * 60_000 })
   @Put('payout-account')
   @ApiOkResponse({
     description: 'Replaces the active payout account with a masked snapshot.',

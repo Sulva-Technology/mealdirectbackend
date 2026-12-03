@@ -9304,6 +9304,15 @@
           },
           "minimumKobo": { "type": "number", "example": 100000 },
           "holdMinutes": { "type": "number", "example": 120 },
+          "dailyLimitKobo": {
+            "type": "number",
+            "description": "Most withdrawable per Lagos day, in kobo. 0 means no cap."
+          },
+          "dailyRemainingKobo": {
+            "type": "number",
+            "description": "Still withdrawable today under the daily cap, or null when there is no cap.",
+            "nullable": true
+          },
           "payoutAccountReady": {
             "type": "boolean",
             "description": "An admin-approved payout bank account is on file."
@@ -9320,6 +9329,8 @@
           "processingKobo",
           "minimumKobo",
           "holdMinutes",
+          "dailyLimitKobo",
+          "dailyRemainingKobo",
           "payoutAccountReady",
           "enabled",
           "canWithdraw"
