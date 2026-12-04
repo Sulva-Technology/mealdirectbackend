@@ -23,6 +23,7 @@ import { SettlementsModule } from './settlements/settlements.module.js';
 import { TrackingModule } from './tracking/tracking.module.js';
 import { VendorsModule } from './vendors/vendors.module.js';
 import { WalletsModule } from './wallets/wallets.module.js';
+import { WhatsAppModule } from './whatsapp/whatsapp.module.js';
 
 export const capabilityModules = [
   AuthModule,
@@ -49,5 +50,6 @@ export const capabilityModules = [
   FeatureFlagsModule,
   PrintingModule,
   NotificationsModule,
-  JobsModule
+  JobsModule,
+  WhatsAppModule
 ];

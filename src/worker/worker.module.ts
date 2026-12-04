@@ -12,12 +12,17 @@ import {
 import { EmailChannel } from '../notifications/channels/email.channel.js';
 import { PushChannel } from '../notifications/channels/push.channel.js';
 import { PaystackClient } from '../modules/payments/paystack.client.js';
+import { WhatsAppMessenger } from '../modules/whatsapp/whatsapp-messenger.service.js';
+import { WhatsAppClient } from '../modules/whatsapp/whatsapp.client.js';
+import { WhatsAppRepository } from '../modules/whatsapp/whatsapp.repository.js';
 import { HandlerRegistry, NOTIFICATION_EVENT_PREFIXES } from './handler-registry.js';
 import { AutoDispatchHandler } from './handlers/auto-dispatch.handler.js';
 import { DispatchReadsRepository } from './handlers/dispatch-reads.repository.js';
 import { NotificationDispatchHandler } from './handlers/notification-dispatch.handler.js';
 import { NotificationReadsRepository } from './handlers/notification-reads.repository.js';
 import { WalletDvaHandler } from './handlers/wallet-dva.handler.js';
+import { WhatsAppNotificationHandler } from './handlers/whatsapp-notification.handler.js';
+import { WhatsAppNotificationReadsRepository } from './handlers/whatsapp-notification-reads.repository.js';
 import { WalletReadsRepository } from './handlers/wallet-reads.repository.js';
 import { OutboxProcessor } from './outbox-processor.js';
 import { OutboxRepository } from './outbox.repository.js';
@@ -33,6 +38,20 @@ import { createEmailTransport, createPushSender, isPushConfigured } from './tran
     PushPromotionsRepository,
     WalletReadsRepository,
     PaystackClient,
+    WhatsAppRepository,
+    WhatsAppClient,
+    WhatsAppMessenger,
+    WhatsAppNotificationReadsRepository,
+    {
+      provide: WhatsAppNotificationHandler,
+      useFactory: (
+        reads: WhatsAppNotificationReadsRepository,
+        messenger: WhatsAppMessenger,
+        env: EnvService
+      ): WhatsAppNotificationHandler =>
+        new WhatsAppNotificationHandler(reads, messenger, env.get('WHATSAPP_ENABLED')),
+      inject: [WhatsAppNotificationReadsRepository, WhatsAppMessenger, EnvService]
+    },
     {
       provide: EmailChannel,
       useFactory: (env: EnvService): EmailChannel =>
@@ -75,6 +94,7 @@ import { createEmailTransport, createPushSender, isPushConfigured } from './tran
         dispatch: NotificationDispatchHandler,
         autoDispatch: AutoDispatchHandler,
         walletDva: WalletDvaHandler,
+        whatsapp: WhatsAppNotificationHandler,
         promotions: PushPromotionsRepository,
         push: PushChannel,
         env: EnvService
@@ -83,6 +103,8 @@ import { createEmailTransport, createPushSender, isPushConfigured } from './tran
         for (const prefix of NOTIFICATION_EVENT_PREFIXES) {
           registry.registerPrefix(prefix, dispatch.handle);
         }
+        // Mirrors customer order updates to linked WhatsApp numbers (no-op unless enabled).
+        registry.registerPrefix('order.', whatsapp.handle);
         registry.register('order.ready', autoDispatch.handle);
         registry.register('wallet.dva_requested', walletDva.handle);
         registry.register(PUSH_PROMOTION_EVENT, async (event) => {
@@ -99,6 +121,7 @@ import { createEmailTransport, createPushSender, isPushConfigured } from './tran
         NotificationDispatchHandler,
         AutoDispatchHandler,
         WalletDvaHandler,
+        WhatsAppNotificationHandler,
         PushPromotionsRepository,
         PushChannel,
         EnvService

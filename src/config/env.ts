@@ -162,7 +162,30 @@ const envSchema = z
     WALLET_DVA_DEPOSIT_FEE_CAP_KOBO: z.coerce.number().int().min(0).default(30_000),
     // How often the API re-checks Paystack for dedicated-account transfers whose webhook was
     // missed and credits them (DvaTopupSweepService). 0 disables the inline sweep.
-    WALLET_DVA_SWEEP_INTERVAL_MS: z.coerce.number().int().min(0).default(600_000)
+    WALLET_DVA_SWEEP_INTERVAL_MS: z.coerce.number().int().min(0).default(600_000),
+    // WhatsApp ordering (Meta WhatsApp Cloud API). Off by default: the webhook and bot only
+    // run when WHATSAPP_ENABLED=true AND the four credentials below are set.
+    WHATSAPP_ENABLED: booleanFromString.default(false),
+    WHATSAPP_PHONE_NUMBER_ID: optionalSecret,
+    WHATSAPP_ACCESS_TOKEN: optionalSecret,
+    // Meta App Secret: signs every webhook delivery (X-Hub-Signature-256).
+    WHATSAPP_APP_SECRET: optionalSecret,
+    // Any string you choose; Meta echoes it on the one-time webhook subscription handshake.
+    WHATSAPP_VERIFY_TOKEN: optionalSecret,
+    WHATSAPP_GRAPH_BASE_URL: z.url().default('https://graph.facebook.com'),
+    WHATSAPP_API_VERSION: z
+      .string()
+      .regex(/^v\d+\.\d+$/)
+      .default('v21.0'),
+    // Approved utility template used for order updates ONLY when the user's free 24h window
+    // has closed. Unset (default) means no paid template is ever sent: updates outside the
+    // window are skipped, so the channel stays free. Template body takes one text variable.
+    WHATSAPP_ORDER_UPDATE_TEMPLATE: optionalSecret,
+    WHATSAPP_TEMPLATE_LANGUAGE: z.string().min(2).default('en'),
+    // How long a link code the bot sends stays valid.
+    WHATSAPP_LINK_CODE_TTL_SECONDS: z.coerce.number().int().min(60).max(3600).default(600),
+    // Idle time after which an unfinished chat order (cart, step) is discarded.
+    WHATSAPP_SESSION_TTL_SECONDS: z.coerce.number().int().min(300).max(86_400).default(3600)
   })
   .superRefine((env, context) => {
     if ((env.NODE_ENV === 'production' || env.NODE_ENV === 'staging') && !env.DATABASE_SSL) {
@@ -222,19 +245,45 @@ const envSchema = z
         message: 'PAYSTACK_BASE_URL must be https://api.paystack.co in production'
       });
     }
-    if ((env.NODE_ENV === 'production' || env.NODE_ENV === 'staging') && !env.RESEND_API_KEY && env.MAIL_TRANSPORT !== 'smtp') {
+    if (
+      (env.NODE_ENV === 'production' || env.NODE_ENV === 'staging') &&
+      !env.RESEND_API_KEY &&
+      env.MAIL_TRANSPORT !== 'smtp'
+    ) {
       context.addIssue({
         code: 'custom',
         path: ['RESEND_API_KEY'],
-        message: 'RESEND_API_KEY must be configured outside development and test (or set MAIL_TRANSPORT=smtp)'
+        message:
+          'RESEND_API_KEY must be configured outside development and test (or set MAIL_TRANSPORT=smtp)'
       });
     }
-    if ((env.NODE_ENV === 'production' || env.NODE_ENV === 'staging') && env.MAIL_TRANSPORT === 'smtp' && !env.SMTP_HOST) {
+    if (
+      (env.NODE_ENV === 'production' || env.NODE_ENV === 'staging') &&
+      env.MAIL_TRANSPORT === 'smtp' &&
+      !env.SMTP_HOST
+    ) {
       context.addIssue({
         code: 'custom',
         path: ['SMTP_HOST'],
-        message: 'SMTP_HOST must be configured outside development and test when MAIL_TRANSPORT=smtp'
+        message:
+          'SMTP_HOST must be configured outside development and test when MAIL_TRANSPORT=smtp'
       });
+    }
+    if (env.WHATSAPP_ENABLED) {
+      for (const key of [
+        'WHATSAPP_PHONE_NUMBER_ID',
+        'WHATSAPP_ACCESS_TOKEN',
+        'WHATSAPP_APP_SECRET',
+        'WHATSAPP_VERIFY_TOKEN'
+      ] as const) {
+        if (env[key] === undefined) {
+          context.addIssue({
+            code: 'custom',
+            path: [key],
+            message: `${key} must be configured when WHATSAPP_ENABLED=true`
+          });
+        }
+      }
     }
     // FCM credentials are optional: when any are absent, createPushSender falls
     // back to a no-op sender so the app boots with push notifications disabled

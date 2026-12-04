@@ -5331,6 +5331,87 @@ paths:
         '403': *a139
       security: *a140
       tags: *a141
+  /v1/whatsapp/webhook:
+    get:
+      operationId: WhatsAppWebhookController_verify
+      parameters: []
+      responses:
+        '200':
+          description: Challenge echoed as plain text.
+      summary: Meta webhook subscription handshake (echoes hub.challenge).
+      tags: &a142
+        - whatsapp
+    post:
+      operationId: WhatsAppWebhookController_receive
+      parameters: []
+      responses:
+        '200':
+          description: Delivery accepted.
+        '401':
+          description: Missing or invalid X-Hub-Signature-256.
+      summary: Receives signed WhatsApp inbound messages and delivery statuses.
+      tags: *a142
+  /v1/whatsapp/link:
+    get:
+      operationId: WhatsAppLinkController_status
+      parameters: []
+      responses:
+        '200':
+          description: Whether this account has a WhatsApp number linked.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WhatsAppLinkStatusEnvelopeDto'
+        '401': &a143
+          description: Missing, invalid, or expired Supabase JWT.
+      security: &a144
+        - supabaseAuth: []
+      tags: &a145
+        - whatsapp
+    post:
+      operationId: WhatsAppLinkController_link
+      parameters: []
+      responses:
+        '200':
+          description: Links the WhatsApp number that received the code to this account.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WhatsAppLinkStatusEnvelopeDto'
+        '400':
+          description: The code is invalid, expired, or already used.
+        '401': *a143
+      security: *a144
+      tags: *a145
+    delete:
+      operationId: WhatsAppLinkController_unlink
+      parameters: []
+      responses:
+        '204':
+          description: WhatsApp number unlinked (no-op when none was linked).
+        '401': *a143
+      security: *a144
+      tags: *a145
+  /v1/admin/whatsapp/overview:
+    get:
+      operationId: WhatsAppAdminController_overview
+      parameters: []
+      responses:
+        '200':
+          description: 'WhatsApp channel health: contact counts, 24h traffic, and recent
+            failures.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WhatsAppAdminOverviewEnvelopeDto'
+        '401':
+          description: Missing, invalid, or expired Supabase JWT.
+        '403':
+          description: Super admin role is required.
+      security:
+        - supabaseAuth: []
+      tags:
+        - admin-whatsapp
 info:
   title: Meal Direct API
   description: Stable REST API for Meal Direct web and future mobile clients.
@@ -5426,7 +5507,7 @@ components:
           format: uuid
         role:
           type: string
-          enum: &a142
+          enum: &a146
             - customer
             - vendor
             - rider
@@ -5653,7 +5734,7 @@ components:
           type: array
           items:
             type: string
-            enum: *a142
+            enum: *a146
         campuses:
           type: array
           items:
@@ -6012,7 +6093,7 @@ components:
           type: boolean
         defaultDeliveryMode:
           type: string
-          enum: &a143
+          enum: &a147
             - meal_direct_rider
             - vendor_delivery
         createdAt:
@@ -6090,7 +6171,7 @@ components:
             global default; may not exceed the campus ceiling.
         defaultDeliveryMode:
           type: string
-          enum: *a143
+          enum: *a147
     UploadUrlRequestDto:
       type: object
       properties:
@@ -6574,7 +6655,7 @@ components:
           type: boolean
         state:
           type: string
-          enum: &a144
+          enum: &a148
             - open
             - closed
             - paused
@@ -6614,7 +6695,7 @@ components:
           type: boolean
         state:
           type: string
-          enum: *a144
+          enum: *a148
         pauseUntil:
           type: string
           nullable: true
@@ -6684,7 +6765,7 @@ components:
           type: string
         orderStatus:
           type: string
-          enum: &a145
+          enum: &a149
             - administratively_completed
             - cancelled
             - delivered
@@ -6932,7 +7013,7 @@ components:
           type: string
         orderStatus:
           type: string
-          enum: *a145
+          enum: *a149
         deliveryMode:
           type: string
         specialInstructions:
@@ -7610,7 +7691,7 @@ components:
           format: uuid
         orderStatus:
           type: string
-          enum: *a145
+          enum: *a149
         payment:
           nullable: true
           type: object
@@ -7908,7 +7989,7 @@ components:
           format: uuid
         issueType:
           type: string
-          enum: &a146
+          enum: &a150
             - initialized_unconfirmed
             - paid_order_pending
             - webhook_processing_failed
@@ -7919,14 +8000,14 @@ components:
             - refund_stuck
         status:
           type: string
-          enum: &a147
+          enum: &a151
             - open
             - investigating
             - resolved
             - ignored
         severity:
           type: string
-          enum: &a148
+          enum: &a152
             - info
             - warning
             - critical
@@ -8006,13 +8087,13 @@ components:
           format: uuid
         issueType:
           type: string
-          enum: *a146
+          enum: *a150
         status:
           type: string
-          enum: *a147
+          enum: *a151
         severity:
           type: string
-          enum: *a148
+          enum: *a152
         paymentId:
           type: string
           nullable: true
@@ -8429,7 +8510,7 @@ components:
           type: string
         status:
           type: string
-          enum: &a149
+          enum: &a153
             - open
             - closed
             - assigned
@@ -8499,7 +8580,7 @@ components:
           type: string
         status:
           type: string
-          enum: *a149
+          enum: *a153
         deliveryMode:
           type: string
         orderCount:
@@ -8882,7 +8963,7 @@ components:
           type: string
         status:
           type: string
-          enum: &a150
+          enum: &a154
             - accepted
             - assigned
             - cancelled
@@ -8967,7 +9048,7 @@ components:
           type: string
         status:
           type: string
-          enum: *a150
+          enum: *a154
         batchStatus:
           type: string
         orderCount:
@@ -9057,7 +9138,7 @@ components:
           type: string
         orderStatus:
           type: string
-          enum: *a145
+          enum: *a149
         deliveryMode:
           type: string
         specialInstructions:
@@ -9157,7 +9238,7 @@ components:
           format: uuid
         assignmentStatus:
           type: string
-          enum: *a150
+          enum: *a154
         deliveryInstructions:
           type: string
           nullable: true
@@ -9269,7 +9350,7 @@ components:
           nullable: true
         settlementStatus:
           type: string
-          enum: &a151
+          enum: &a155
             - approved
             - cancelled
             - draft
@@ -9349,14 +9430,14 @@ components:
           type: string
         kind:
           type: string
-          enum: &a152
+          enum: &a156
             - daily
             - on_demand
           description: daily = admin-generated settlement; on_demand = withdrawal
             requested from the app.
         status:
           type: string
-          enum: *a151
+          enum: *a155
         deliveryEarningsKobo:
           type: number
         adjustmentsKobo:
@@ -9444,12 +9525,12 @@ components:
           type: string
         kind:
           type: string
-          enum: *a152
+          enum: *a156
           description: daily = admin-generated settlement; on_demand = withdrawal
             requested from the app.
         status:
           type: string
-          enum: *a151
+          enum: *a155
         deliveryEarningsKobo:
           type: number
         adjustmentsKobo:
@@ -9515,14 +9596,14 @@ components:
           example: 2026-06-15
         kind:
           type: string
-          enum: &a153
+          enum: &a157
             - daily
             - on_demand
           description: daily = admin-generated settlement; on_demand = withdrawal
             requested from the app.
         status:
           type: string
-          enum: &a154
+          enum: &a158
             - approved
             - cancelled
             - draft
@@ -9635,12 +9716,12 @@ components:
           example: 2026-06-15
         kind:
           type: string
-          enum: *a153
+          enum: *a157
           description: daily = admin-generated settlement; on_demand = withdrawal
             requested from the app.
         status:
           type: string
-          enum: *a154
+          enum: *a158
         grossFoodAmountKobo:
           type: number
         deliveryEarningsKobo:
@@ -9986,7 +10067,7 @@ components:
           type: string
         mode:
           type: string
-          enum: &a155
+          enum: &a159
             - off
             - test
             - on
@@ -10015,7 +10096,7 @@ components:
         mode:
           type: string
           description: off = nobody, test = feature testers only, on = everyone.
-          enum: *a155
+          enum: *a159
       required:
         - mode
     FeatureFlagEnvelopeDto:
@@ -10033,7 +10114,7 @@ components:
           format: uuid
         subjectType:
           type: string
-          enum: &a156
+          enum: &a160
             - user
             - vendor
         subjectId:
@@ -10064,7 +10145,7 @@ components:
       properties:
         subjectType:
           type: string
-          enum: *a156
+          enum: *a160
         subjectId:
           type: string
           description: profiles.id for subjectType user, vendors.id for subjectType vendor.
@@ -10110,7 +10191,7 @@ components:
           example: 00:11:62:aa:bb:cc
         paperWidthChars:
           type: number
-          enum: &a157
+          enum: &a161
             - 32
             - 42
             - 48
@@ -10161,7 +10242,7 @@ components:
           type: number
           default: 48
           description: 'Characters per line: 32 for 58mm paper, 42 or 48 for 80mm.'
-          enum: *a157
+          enum: *a161
       required:
         - name
         - macAddress
@@ -10564,6 +10645,91 @@ components:
       properties:
         data:
           $ref: '#/components/schemas/QueuedPushPromotionDto'
+      required:
+        - data
+    WhatsAppLinkStatusDto:
+      type: object
+      properties:
+        linked:
+          type: boolean
+        maskedNumber:
+          type: string
+          description: Last four digits of the linked number.
+        linkedAt:
+          type: string
+          format: date-time
+      required:
+        - linked
+    WhatsAppLinkStatusEnvelopeDto:
+      type: object
+      properties:
+        data:
+          $ref: '#/components/schemas/WhatsAppLinkStatusDto'
+      required:
+        - data
+    WhatsAppOverviewDto:
+      type: object
+      properties:
+        contactsTotal:
+          type: number
+        contactsLinked:
+          type: number
+        inboundLast24h:
+          type: number
+        inboundFailedLast24h:
+          type: number
+        outboundLast24h:
+          type: number
+        outboundFailedLast24h:
+          type: number
+      required:
+        - contactsTotal
+        - contactsLinked
+        - inboundLast24h
+        - inboundFailedLast24h
+        - outboundLast24h
+        - outboundFailedLast24h
+    WhatsAppFailureDto:
+      type: object
+      properties:
+        direction:
+          type: string
+          enum:
+            - inbound
+            - outbound
+        waId:
+          type: string
+          description: Partially masked number.
+        detail:
+          type: string
+          nullable: true
+        occurredAt:
+          type: string
+      required:
+        - direction
+        - waId
+        - detail
+        - occurredAt
+    WhatsAppAdminOverviewDto:
+      type: object
+      properties:
+        enabled:
+          type: boolean
+        totals:
+          $ref: '#/components/schemas/WhatsAppOverviewDto'
+        recentFailures:
+          type: array
+          items:
+            $ref: '#/components/schemas/WhatsAppFailureDto'
+      required:
+        - enabled
+        - totals
+        - recentFailures
+    WhatsAppAdminOverviewEnvelopeDto:
+      type: object
+      properties:
+        data:
+          $ref: '#/components/schemas/WhatsAppAdminOverviewDto'
       required:
         - data
     CursorPaginationMetaDto:

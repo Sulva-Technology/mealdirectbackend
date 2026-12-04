@@ -6231,6 +6231,92 @@
         "security": [{ "supabaseAuth": [] }],
         "tags": ["admin-jobs"]
       }
+    },
+    "/v1/whatsapp/webhook": {
+      "get": {
+        "operationId": "WhatsAppWebhookController_verify",
+        "parameters": [],
+        "responses": { "200": { "description": "Challenge echoed as plain text." } },
+        "summary": "Meta webhook subscription handshake (echoes hub.challenge).",
+        "tags": ["whatsapp"]
+      },
+      "post": {
+        "operationId": "WhatsAppWebhookController_receive",
+        "parameters": [],
+        "responses": {
+          "200": { "description": "Delivery accepted." },
+          "401": { "description": "Missing or invalid X-Hub-Signature-256." }
+        },
+        "summary": "Receives signed WhatsApp inbound messages and delivery statuses.",
+        "tags": ["whatsapp"]
+      }
+    },
+    "/v1/whatsapp/link": {
+      "get": {
+        "operationId": "WhatsAppLinkController_status",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Whether this account has a WhatsApp number linked.",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/WhatsAppLinkStatusEnvelopeDto" }
+              }
+            }
+          },
+          "401": { "description": "Missing, invalid, or expired Supabase JWT." }
+        },
+        "security": [{ "supabaseAuth": [] }],
+        "tags": ["whatsapp"]
+      },
+      "post": {
+        "operationId": "WhatsAppLinkController_link",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Links the WhatsApp number that received the code to this account.",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/WhatsAppLinkStatusEnvelopeDto" }
+              }
+            }
+          },
+          "400": { "description": "The code is invalid, expired, or already used." },
+          "401": { "description": "Missing, invalid, or expired Supabase JWT." }
+        },
+        "security": [{ "supabaseAuth": [] }],
+        "tags": ["whatsapp"]
+      },
+      "delete": {
+        "operationId": "WhatsAppLinkController_unlink",
+        "parameters": [],
+        "responses": {
+          "204": { "description": "WhatsApp number unlinked (no-op when none was linked)." },
+          "401": { "description": "Missing, invalid, or expired Supabase JWT." }
+        },
+        "security": [{ "supabaseAuth": [] }],
+        "tags": ["whatsapp"]
+      }
+    },
+    "/v1/admin/whatsapp/overview": {
+      "get": {
+        "operationId": "WhatsAppAdminController_overview",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "WhatsApp channel health: contact counts, 24h traffic, and recent failures.",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/WhatsAppAdminOverviewEnvelopeDto" }
+              }
+            }
+          },
+          "401": { "description": "Missing, invalid, or expired Supabase JWT." },
+          "403": { "description": "Super admin role is required." }
+        },
+        "security": [{ "supabaseAuth": [] }],
+        "tags": ["admin-whatsapp"]
+      }
     }
   },
   "info": {
@@ -9998,6 +10084,69 @@
       "QueuedPushPromotionEnvelopeDto": {
         "type": "object",
         "properties": { "data": { "$ref": "#/components/schemas/QueuedPushPromotionDto" } },
+        "required": ["data"]
+      },
+      "WhatsAppLinkStatusDto": {
+        "type": "object",
+        "properties": {
+          "linked": { "type": "boolean" },
+          "maskedNumber": {
+            "type": "string",
+            "description": "Last four digits of the linked number."
+          },
+          "linkedAt": { "type": "string", "format": "date-time" }
+        },
+        "required": ["linked"]
+      },
+      "WhatsAppLinkStatusEnvelopeDto": {
+        "type": "object",
+        "properties": { "data": { "$ref": "#/components/schemas/WhatsAppLinkStatusDto" } },
+        "required": ["data"]
+      },
+      "WhatsAppOverviewDto": {
+        "type": "object",
+        "properties": {
+          "contactsTotal": { "type": "number" },
+          "contactsLinked": { "type": "number" },
+          "inboundLast24h": { "type": "number" },
+          "inboundFailedLast24h": { "type": "number" },
+          "outboundLast24h": { "type": "number" },
+          "outboundFailedLast24h": { "type": "number" }
+        },
+        "required": [
+          "contactsTotal",
+          "contactsLinked",
+          "inboundLast24h",
+          "inboundFailedLast24h",
+          "outboundLast24h",
+          "outboundFailedLast24h"
+        ]
+      },
+      "WhatsAppFailureDto": {
+        "type": "object",
+        "properties": {
+          "direction": { "type": "string", "enum": ["inbound", "outbound"] },
+          "waId": { "type": "string", "description": "Partially masked number." },
+          "detail": { "type": "string", "nullable": true },
+          "occurredAt": { "type": "string" }
+        },
+        "required": ["direction", "waId", "detail", "occurredAt"]
+      },
+      "WhatsAppAdminOverviewDto": {
+        "type": "object",
+        "properties": {
+          "enabled": { "type": "boolean" },
+          "totals": { "$ref": "#/components/schemas/WhatsAppOverviewDto" },
+          "recentFailures": {
+            "type": "array",
+            "items": { "$ref": "#/components/schemas/WhatsAppFailureDto" }
+          }
+        },
+        "required": ["enabled", "totals", "recentFailures"]
+      },
+      "WhatsAppAdminOverviewEnvelopeDto": {
+        "type": "object",
+        "properties": { "data": { "$ref": "#/components/schemas/WhatsAppAdminOverviewDto" } },
         "required": ["data"]
       },
       "CursorPaginationMetaDto": {

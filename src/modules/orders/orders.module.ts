@@ -9,6 +9,7 @@ import { OrdersService } from './orders.service.js';
 @Module({
   imports: [AuthModule, PaymentsModule],
   controllers: [OrdersController],
-  providers: [OrdersRepository, OrdersService]
+  providers: [OrdersRepository, OrdersService],
+  exports: [OrdersService]
 })
 export class OrdersModule {}

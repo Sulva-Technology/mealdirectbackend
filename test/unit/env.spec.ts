@@ -96,7 +96,11 @@ describe('environment validation', () => {
   });
 
   it('accepts MAIL_TRANSPORT=smtp', () => {
-    const env = parseEnvironment({ ...validEnv, MAIL_TRANSPORT: 'smtp', SMTP_HOST: 'smtp.gmail.com' });
+    const env = parseEnvironment({
+      ...validEnv,
+      MAIL_TRANSPORT: 'smtp',
+      SMTP_HOST: 'smtp.gmail.com'
+    });
     expect(env.MAIL_TRANSPORT).toBe('smtp');
     expect(env.SMTP_HOST).toBe('smtp.gmail.com');
   });
@@ -149,5 +153,39 @@ describe('environment validation', () => {
     };
 
     expect(() => parseEnvironment(invalidEnv)).toThrow(/RESEND_API_KEY/);
+  });
+});
+
+describe('WhatsApp environment validation', () => {
+  it('is off by default and needs no credentials', () => {
+    const env = parseEnvironment(validEnv);
+    expect(env.WHATSAPP_ENABLED).toBe(false);
+    expect(env.WHATSAPP_ORDER_UPDATE_TEMPLATE).toBeUndefined();
+    expect(env.WHATSAPP_LINK_CODE_TTL_SECONDS).toBe(600);
+  });
+
+  it('requires all four credentials when enabled, naming each missing one', () => {
+    expect(() => parseEnvironment({ ...validEnv, WHATSAPP_ENABLED: 'true' })).toThrow(
+      /WHATSAPP_PHONE_NUMBER_ID.*WHATSAPP_ACCESS_TOKEN.*WHATSAPP_APP_SECRET.*WHATSAPP_VERIFY_TOKEN/s
+    );
+  });
+
+  it('accepts a fully configured channel', () => {
+    const env = parseEnvironment({
+      ...validEnv,
+      WHATSAPP_ENABLED: 'true',
+      WHATSAPP_PHONE_NUMBER_ID: '123',
+      WHATSAPP_ACCESS_TOKEN: 'token',
+      WHATSAPP_APP_SECRET: 'secret',
+      WHATSAPP_VERIFY_TOKEN: 'verify'
+    });
+    expect(env.WHATSAPP_ENABLED).toBe(true);
+    expect(env.WHATSAPP_API_VERSION).toBe('v21.0');
+  });
+
+  it('rejects a malformed API version', () => {
+    expect(() => parseEnvironment({ ...validEnv, WHATSAPP_API_VERSION: '21' })).toThrow(
+      EnvironmentValidationError
+    );
   });
 });
