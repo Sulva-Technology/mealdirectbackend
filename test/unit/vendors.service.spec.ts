@@ -51,6 +51,8 @@ const vendorProfile: VendorProfile = {
   defaultDeliveryMode: 'meal_direct_rider',
   pickupEnabled: false,
   pickupInstructions: null,
+  pickupOpensAt: null,
+  pickupClosesAt: null,
   createdAt: '2026-06-15T08:00:00.000Z',
   updatedAt: '2026-06-15T08:00:00.000Z'
 };
@@ -333,6 +335,32 @@ describe('VendorsService', () => {
     expect(repository.updateVendorProfile).toHaveBeenCalledWith(vendorId, {
       serviceFeeKobo: null
     });
+  });
+
+  it('persists pickup hours and clears them with null on both', async () => {
+    await service.updateProfile(actor, vendorId, {
+      pickupOpensAt: '10:00',
+      pickupClosesAt: '18:30'
+    });
+    expect(repository.updateVendorProfile).toHaveBeenCalledWith(vendorId, {
+      pickupOpensAt: '10:00',
+      pickupClosesAt: '18:30'
+    });
+
+    await service.updateProfile(actor, vendorId, { pickupOpensAt: null, pickupClosesAt: null });
+    expect(repository.updateVendorProfile).toHaveBeenLastCalledWith(vendorId, {
+      pickupOpensAt: null,
+      pickupClosesAt: null
+    });
+  });
+
+  it('rejects pickup hours that are half-set or not opening before closing', async () => {
+    await expect(
+      service.updateProfile(actor, vendorId, { pickupOpensAt: '10:00' })
+    ).rejects.toThrow(/both/);
+    await expect(
+      service.updateProfile(actor, vendorId, { pickupOpensAt: '18:00', pickupClosesAt: '10:00' })
+    ).rejects.toThrow(/after the opening/);
   });
 
   it('rejects a vendor service fee above the campus ceiling', async () => {

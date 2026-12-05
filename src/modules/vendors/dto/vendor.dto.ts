@@ -336,6 +336,29 @@ export class UpdateVendorProfileDto {
   @IsString()
   @MaxLength(500)
   pickupInstructions?: string | null;
+
+  @ApiPropertyOptional({
+    nullable: true,
+    type: String,
+    example: '10:00',
+    description:
+      'Start of the daily pickup window, 24h HH:MM (Africa/Lagos). Send with pickupClosesAt; null on both clears the hours.'
+  })
+  @IsOptional()
+  @ValidateIf((_, value) => value !== null)
+  @Matches(/^([01]\d|2[0-3]):[0-5]\d$/, { message: 'pickupOpensAt must be HH:MM (24h).' })
+  pickupOpensAt?: string | null;
+
+  @ApiPropertyOptional({
+    nullable: true,
+    type: String,
+    example: '18:00',
+    description: 'End of the daily pickup window, 24h HH:MM (Africa/Lagos). Must be after pickupOpensAt.'
+  })
+  @IsOptional()
+  @ValidateIf((_, value) => value !== null)
+  @Matches(/^([01]\d|2[0-3]):[0-5]\d$/, { message: 'pickupClosesAt must be HH:MM (24h).' })
+  pickupClosesAt?: string | null;
 }
 
 export class UpsertPayoutAccountDto {
@@ -616,6 +639,12 @@ export class VendorProfileDto {
 
   @ApiProperty({ nullable: true, type: String })
   pickupInstructions!: string | null;
+
+  @ApiProperty({ nullable: true, type: String, example: '10:00' })
+  pickupOpensAt!: string | null;
+
+  @ApiProperty({ nullable: true, type: String, example: '18:00' })
+  pickupClosesAt!: string | null;
 
   @ApiProperty({ type: String })
   createdAt!: string;

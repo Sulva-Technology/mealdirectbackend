@@ -19,6 +19,9 @@ export type VendorProfile = {
   // Vendor offers customer self-pickup; pickupInstructions tells the customer where to collect.
   pickupEnabled: boolean;
   pickupInstructions: string | null;
+  // Daily collection window as 'HH:MM' (Africa/Lagos); both null = no stated hours.
+  pickupOpensAt: string | null;
+  pickupClosesAt: string | null;
   createdAt: string;
   updatedAt: string;
 };
@@ -48,6 +51,8 @@ export type VendorProfileUpdateInput = {
   defaultDeliveryMode?: DeliveryMode;
   pickupEnabled?: boolean;
   pickupInstructions?: string | null;
+  pickupOpensAt?: string | null;
+  pickupClosesAt?: string | null;
 };
 
 export type VendorPayoutAccount = {

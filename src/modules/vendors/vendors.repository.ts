@@ -124,6 +124,8 @@ export class VendorsRepository implements VendorsRepositoryContract {
           default_delivery_mode::text as "defaultDeliveryMode",
           pickup_enabled as "pickupEnabled",
           pickup_instructions as "pickupInstructions",
+        to_char(pickup_opens_at, 'HH24:MI') as "pickupOpensAt",
+        to_char(pickup_closes_at, 'HH24:MI') as "pickupClosesAt",
           created_at::text as "createdAt",
           updated_at::text as "updatedAt"
         from public.vendors
@@ -157,6 +159,8 @@ export class VendorsRepository implements VendorsRepositoryContract {
         default_delivery_mode::text as "defaultDeliveryMode",
         pickup_enabled as "pickupEnabled",
         pickup_instructions as "pickupInstructions",
+        to_char(pickup_opens_at, 'HH24:MI') as "pickupOpensAt",
+        to_char(pickup_closes_at, 'HH24:MI') as "pickupClosesAt",
         created_at::text as "createdAt",
         updated_at::text as "updatedAt"
       from public.vendors
@@ -191,6 +195,8 @@ export class VendorsRepository implements VendorsRepositoryContract {
     const hasDefaultDeliveryMode = Object.hasOwn(input, 'defaultDeliveryMode');
     const hasPickupEnabled = Object.hasOwn(input, 'pickupEnabled');
     const hasPickupInstructions = Object.hasOwn(input, 'pickupInstructions');
+    const hasPickupHours =
+      Object.hasOwn(input, 'pickupOpensAt') || Object.hasOwn(input, 'pickupClosesAt');
 
     const result = await sql<VendorProfile>`
       update public.vendors
@@ -234,6 +240,14 @@ export class VendorsRepository implements VendorsRepositoryContract {
             when ${hasPickupInstructions} then ${input.pickupInstructions ?? null}
             else pickup_instructions
           end,
+          pickup_opens_at = case
+            when ${hasPickupHours} then ${input.pickupOpensAt ?? null}::time
+            else pickup_opens_at
+          end,
+          pickup_closes_at = case
+            when ${hasPickupHours} then ${input.pickupClosesAt ?? null}::time
+            else pickup_closes_at
+          end,
           updated_at = now()
       where id = ${vendorId}::uuid
       returning
@@ -253,6 +267,8 @@ export class VendorsRepository implements VendorsRepositoryContract {
         default_delivery_mode::text as "defaultDeliveryMode",
         pickup_enabled as "pickupEnabled",
         pickup_instructions as "pickupInstructions",
+        to_char(pickup_opens_at, 'HH24:MI') as "pickupOpensAt",
+        to_char(pickup_closes_at, 'HH24:MI') as "pickupClosesAt",
         created_at::text as "createdAt",
         updated_at::text as "updatedAt"
     `.execute(this.database.db);

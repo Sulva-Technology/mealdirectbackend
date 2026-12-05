@@ -195,6 +195,10 @@ export type OrdersRepositoryContract = {
   findVendorServiceFeeConfig: (
     vendorId: string
   ) => Promise<{ serviceFeeKobo: number | null; maxServiceFeeKobo: number } | undefined>;
+  findPickupWindow: (vendorId: string) => Promise<
+    | { opensAt: string | null; closesAt: string | null; todayLocal: string; nowLocal: string }
+    | undefined
+  >;
   listCustomerOrders: (customerId: string, filters: OrderListFilters) => Promise<OrderSummary[]>;
   findCustomerOrderById: (customerId: string, orderId: string) => Promise<OrderDetail | undefined>;
   findPaymentStatus: (

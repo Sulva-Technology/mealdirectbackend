@@ -110,6 +110,8 @@ export type SessionContext = {
   // Set once the vendor offers pickup and the customer has chosen how to get the order.
   fulfillmentType?: 'delivery' | 'pickup';
   pickupInstructions?: string;
+  // 'HH:MM–HH:MM' pickup window, when the vendor set one.
+  pickupHours?: string;
   locationId?: string;
   locationName?: string;
   locationType?: 'department' | 'hostel';
@@ -148,7 +150,12 @@ export type MenuOption = {
 
 export type SoupOption = { id: string; name: string };
 
-export type VendorPickup = { pickupEnabled: boolean; pickupInstructions: string | null };
+export type VendorPickup = {
+  pickupEnabled: boolean;
+  pickupInstructions: string | null;
+  pickupOpensAt?: string | null;
+  pickupClosesAt?: string | null;
+};
 
 export type LocationOption = { id: string; name: string; type: 'department' | 'hostel' };
 

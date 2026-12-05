@@ -119,7 +119,9 @@ export class WhatsAppOrderingReadsRepository implements WhatsAppOrderingReadsCon
     const result = await sql<VendorPickup>`
       select
         pickup_enabled as "pickupEnabled",
-        pickup_instructions as "pickupInstructions"
+        pickup_instructions as "pickupInstructions",
+        to_char(pickup_opens_at, 'HH24:MI') as "pickupOpensAt",
+        to_char(pickup_closes_at, 'HH24:MI') as "pickupClosesAt"
       from public.vendors
       where id = ${vendorId}::uuid
     `.execute(this.database.db);

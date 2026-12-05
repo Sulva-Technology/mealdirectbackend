@@ -17,6 +17,9 @@ export type CatalogVendor = {
   // The vendor offers customer self-pickup; pickupInstructions says where to collect.
   pickupEnabled: boolean;
   pickupInstructions: string | null;
+  // Daily collection window 'HH:MM' (Africa/Lagos); null = no stated hours.
+  pickupOpensAt: string | null;
+  pickupClosesAt: string | null;
   // Active soups this vendor offers; the client renders these as the picker for any
   // menu item flagged requiresSoup.
   soupOptions: CatalogSoupOption[];

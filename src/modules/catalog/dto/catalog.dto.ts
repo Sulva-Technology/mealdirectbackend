@@ -85,6 +85,12 @@ export class CatalogVendorDto {
   @ApiPropertyOptional({ nullable: true, type: String })
   pickupInstructions!: string | null;
 
+  @ApiPropertyOptional({ nullable: true, type: String, example: '10:00' })
+  pickupOpensAt!: string | null;
+
+  @ApiPropertyOptional({ nullable: true, type: String, example: '18:00' })
+  pickupClosesAt!: string | null;
+
   @ApiProperty({
     isArray: true,
     type: () => CatalogSoupOptionDto,

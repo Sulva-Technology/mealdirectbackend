@@ -548,7 +548,7 @@ class FlowRun {
 
   private async chooseVendor(vendorId: string, vendorName: string): Promise<void> {
     // A different vendor may not offer pickup: forget any earlier delivery/pickup choice.
-    const { fulfillmentType: _f, pickupInstructions: _p, ...rest } = this.ctx;
+    const { fulfillmentType: _f, pickupInstructions: _p, pickupHours: _h, ...rest } = this.ctx;
     void _f;
     void _p;
     this.session.context = rest;
@@ -798,7 +798,10 @@ class FlowRun {
       await this.go('choosing_fulfillment', {
         ...(pickup.pickupInstructions === null
           ? {}
-          : { pickupInstructions: pickup.pickupInstructions })
+          : { pickupInstructions: pickup.pickupInstructions }),
+        ...(pickup.pickupOpensAt == null || pickup.pickupClosesAt == null
+          ? {}
+          : { pickupHours: `${pickup.pickupOpensAt}–${pickup.pickupClosesAt}` })
       });
       return this.renderFulfillment();
     }
@@ -807,11 +810,16 @@ class FlowRun {
 
   private async renderFulfillment(): Promise<void> {
     await this.send(
-      buttons(`How do you want your order from *${this.ctx.vendorName ?? 'the vendor'}*?`, [
-        { id: 'fulfil:delivery', title: 'Delivery' },
-        { id: 'fulfil:pickup', title: 'Pickup (no delivery fee)' },
-        { id: 'cancel', title: 'Cancel' }
-      ])
+      buttons(
+        `How do you want your order from *${this.ctx.vendorName ?? 'the vendor'}*?${
+          this.ctx.pickupHours === undefined ? '' : `\nPickup hours: ${this.ctx.pickupHours}`
+        }`,
+        [
+          { id: 'fulfil:delivery', title: 'Delivery' },
+          { id: 'fulfil:pickup', title: 'Pickup (no delivery fee)' },
+          { id: 'cancel', title: 'Cancel' }
+        ]
+      )
     );
   }
 
@@ -1003,7 +1011,7 @@ class FlowRun {
 
     const pickup = this.ctx.fulfillmentType === 'pickup';
     const place = pickup
-      ? `Pickup from ${this.ctx.vendorName ?? 'the vendor'}${this.ctx.pickupInstructions === undefined ? '' : ` — ${this.ctx.pickupInstructions}`}`
+      ? `Pickup from ${this.ctx.vendorName ?? 'the vendor'}${this.ctx.pickupInstructions === undefined ? '' : ` — ${this.ctx.pickupInstructions}`}${this.ctx.pickupHours === undefined ? '' : ` (collect ${this.ctx.pickupHours})`}`
       : `${this.ctx.locationName ?? ''}${this.ctx.roomNumber === undefined ? '' : `, room ${this.ctx.roomNumber}`}`;
     const fees = [
       `Food: ${formatNaira(cardQuote.foodSubtotalKobo)}`,

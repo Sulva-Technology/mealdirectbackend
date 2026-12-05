@@ -114,6 +114,7 @@ export class OrdersService {
   ): Promise<{ quote: OrderQuote; serviceFeeKobo: number }> {
     const quotedItems = await this.repository.quoteOrder(input);
     this.assertAllItemsQuoted(input, quotedItems);
+    if (isPickup(input)) await this.assertPickupOpen(input);
 
     // Pickup orders have no location or zone and pay no delivery fee.
     const pickup = isPickup(input);
@@ -154,6 +155,19 @@ export class OrdersService {
       },
       serviceFeeKobo
     };
+  }
+
+  // A pickup order for today can't be collected once the vendor's pickup window has closed.
+  // Future service dates are fine: the window is a daily one.
+  private async assertPickupOpen(input: CreateOrderDto): Promise<void> {
+    const window = await this.repository.findPickupWindow(input.vendorId);
+    if (window === undefined || window.closesAt === null) return;
+    if (input.serviceDate === window.todayLocal && window.nowLocal >= window.closesAt) {
+      throw new BadRequestException({
+        code: ErrorCodes.VALIDATION_FAILED,
+        message: `Pickup for today closed at ${window.closesAt}. Choose delivery or order for another day.`
+      });
+    }
   }
 
   private async assertRoomNumberWhenHostel(input: CreateOrderDto): Promise<void> {

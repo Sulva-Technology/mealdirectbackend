@@ -20,6 +20,8 @@ const vendor: CatalogVendor = {
   defaultDeliveryMode: 'meal_direct_rider',
   pickupEnabled: false,
   pickupInstructions: null,
+  pickupOpensAt: null,
+  pickupClosesAt: null,
   soupOptions: [{ id: '77777777-7777-4777-8777-777777777777', name: 'Egusi' }]
 };
 

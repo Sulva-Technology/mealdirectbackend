@@ -264,6 +264,33 @@ export class OrdersRepository implements OrdersRepositoryContract {
     return result.rows[0];
   }
 
+  // The vendor's pickup window plus the current Lagos date/time, so the service can refuse a pickup
+  // order for today once the window has closed. Null window = no stated hours.
+  async findPickupWindow(vendorId: string): Promise<
+    | {
+        opensAt: string | null;
+        closesAt: string | null;
+        todayLocal: string;
+        nowLocal: string;
+      }
+    | undefined
+  > {
+    const result = await sql<{
+      opensAt: string | null;
+      closesAt: string | null;
+      todayLocal: string;
+      nowLocal: string;
+    }>`
+      select to_char(pickup_opens_at, 'HH24:MI') as "opensAt",
+             to_char(pickup_closes_at, 'HH24:MI') as "closesAt",
+             to_char(now() at time zone 'Africa/Lagos', 'YYYY-MM-DD') as "todayLocal",
+             to_char(now() at time zone 'Africa/Lagos', 'HH24:MI') as "nowLocal"
+      from public.vendors
+      where id = ${vendorId}::uuid
+    `.execute(this.database.db);
+    return result.rows[0];
+  }
+
   async quoteOrder(input: CreateOrderDto): Promise<OrderQuoteItem[]> {
     const items = input.items.map((item) => ({
       menu_item_id: item.menuItemId,

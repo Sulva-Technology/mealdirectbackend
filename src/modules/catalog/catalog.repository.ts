@@ -32,6 +32,8 @@ export class CatalogRepository implements CatalogRepositoryContract {
           av.default_delivery_mode::text as "defaultDeliveryMode",
           v.pickup_enabled as "pickupEnabled",
           v.pickup_instructions as "pickupInstructions",
+          to_char(v.pickup_opens_at, 'HH24:MI') as "pickupOpensAt",
+          to_char(v.pickup_closes_at, 'HH24:MI') as "pickupClosesAt",
           coalesce((
             select jsonb_agg(jsonb_build_object('id', so.id::text, 'name', so.name)
                              order by so.display_order, so.name)
@@ -70,6 +72,8 @@ export class CatalogRepository implements CatalogRepositoryContract {
         v.default_delivery_mode::text as "defaultDeliveryMode",
         v.pickup_enabled as "pickupEnabled",
         v.pickup_instructions as "pickupInstructions",
+          to_char(v.pickup_opens_at, 'HH24:MI') as "pickupOpensAt",
+          to_char(v.pickup_closes_at, 'HH24:MI') as "pickupClosesAt",
         coalesce((
           select jsonb_agg(jsonb_build_object('id', so.id::text, 'name', so.name)
                            order by so.display_order, so.name)
@@ -111,6 +115,8 @@ export class CatalogRepository implements CatalogRepositoryContract {
         v.default_delivery_mode::text as "defaultDeliveryMode",
         v.pickup_enabled as "pickupEnabled",
         v.pickup_instructions as "pickupInstructions",
+          to_char(v.pickup_opens_at, 'HH24:MI') as "pickupOpensAt",
+          to_char(v.pickup_closes_at, 'HH24:MI') as "pickupClosesAt",
         coalesce((
           select jsonb_agg(jsonb_build_object('id', so.id::text, 'name', so.name)
                            order by so.display_order, so.name)

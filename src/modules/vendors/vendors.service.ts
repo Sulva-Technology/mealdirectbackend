@@ -349,6 +349,24 @@ export class VendorsService {
     if (input.pickupEnabled !== undefined) update.pickupEnabled = input.pickupEnabled;
     const pickupInstructions = normalizeNullableString(input.pickupInstructions);
     if (pickupInstructions !== undefined) update.pickupInstructions = pickupInstructions;
+    if (input.pickupOpensAt !== undefined || input.pickupClosesAt !== undefined) {
+      const opens = input.pickupOpensAt ?? null;
+      const closes = input.pickupClosesAt ?? null;
+      if ((opens === null) !== (closes === null)) {
+        throw new BadRequestException({
+          code: ErrorCodes.VALIDATION_FAILED,
+          message: 'Send both pickupOpensAt and pickupClosesAt, or null for both.'
+        });
+      }
+      if (opens !== null && closes !== null && opens >= closes) {
+        throw new BadRequestException({
+          code: ErrorCodes.VALIDATION_FAILED,
+          message: 'Pickup closing time must be after the opening time.'
+        });
+      }
+      update.pickupOpensAt = opens;
+      update.pickupClosesAt = closes;
+    }
 
     const profile = await this.repository.updateVendorProfile(vendorId, update);
     if (profile === undefined) {

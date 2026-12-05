@@ -177,7 +177,8 @@ function createRepository(): OrdersRepositoryContract {
     listCustomerOrders: vi.fn().mockResolvedValue([orderDetail]),
     quoteOrder: vi.fn().mockResolvedValue([quoteItem]),
     findZoneDeliveryFeeKobo: vi.fn().mockResolvedValue(null),
-    findVendorServiceFeeConfig: vi.fn().mockResolvedValue(undefined)
+    findVendorServiceFeeConfig: vi.fn().mockResolvedValue(undefined),
+    findPickupWindow: vi.fn().mockResolvedValue(undefined)
   };
 }
 
@@ -486,6 +487,63 @@ describe('OrdersService', () => {
       100_000_000,
       defaultSurchargeConfig
     );
+  });
+
+  it('refuses a pickup order for today once the vendor pickup window has closed', async () => {
+    const { locationId: _omit, ...base } = orderInput;
+    const input: CreateOrderDto = { ...base, fulfillmentType: 'pickup' };
+    vi.mocked(repository.findPickupWindow).mockResolvedValue({
+      opensAt: '10:00',
+      closesAt: '18:00',
+      todayLocal: orderInput.serviceDate,
+      nowLocal: '18:00'
+    });
+
+    await expect(service.quoteOrder(customer, input)).rejects.toThrow(/closed at 18:00/);
+    await expect(service.createOrder(customer, input, 'late-key')).rejects.toThrow(
+      /closed at 18:00/
+    );
+    expect(repository.createOrder).not.toHaveBeenCalled();
+  });
+
+  it('allows pickup before closing, for a future day, or when no hours are set', async () => {
+    const { locationId: _omit, ...base } = orderInput;
+    const input: CreateOrderDto = { ...base, fulfillmentType: 'pickup' };
+    const window = {
+      opensAt: '10:00',
+      closesAt: '18:00',
+      todayLocal: orderInput.serviceDate,
+      nowLocal: '17:59'
+    };
+
+    vi.mocked(repository.findPickupWindow).mockResolvedValue(window);
+    await expect(service.quoteOrder(customer, input)).resolves.toBeDefined();
+
+    vi.mocked(repository.findPickupWindow).mockResolvedValue({
+      ...window,
+      nowLocal: '22:00',
+      todayLocal: '2026-06-14'
+    });
+    await expect(service.quoteOrder(customer, input)).resolves.toBeDefined();
+
+    vi.mocked(repository.findPickupWindow).mockResolvedValue({
+      ...window,
+      nowLocal: '22:00',
+      opensAt: null,
+      closesAt: null
+    });
+    await expect(service.quoteOrder(customer, input)).resolves.toBeDefined();
+  });
+
+  it('does not apply pickup hours to delivery orders', async () => {
+    vi.mocked(repository.findPickupWindow).mockResolvedValue({
+      opensAt: '10:00',
+      closesAt: '18:00',
+      todayLocal: orderInput.serviceDate,
+      nowLocal: '23:00'
+    });
+    await expect(service.quoteOrder(customer, orderInput)).resolves.toBeDefined();
+    expect(repository.findPickupWindow).not.toHaveBeenCalled();
   });
 
   it('forwards pointDelivery to the repository when the customer opts into point delivery', async () => {
