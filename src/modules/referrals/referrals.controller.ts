@@ -27,7 +27,8 @@ export class ReferralsController {
 
   @Get('me')
   @ApiOkResponse({
-    description: 'The current user referral code, how many users they referred, and how those users buy (paying referrals, paid orders, total spent in kobo).'
+    description:
+      'The current user referral code, how many users they referred, and how those users buy (paying referrals, paid orders, total spent in kobo).'
   })
   async me(@CurrentActor() actor: AuthenticatedActor): Promise<SuccessEnvelope<MyReferral>> {
     return createSuccessEnvelope(await this.referrals.getMyReferral(actor));
