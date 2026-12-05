@@ -7,7 +7,8 @@ import type {
   ReferralAnalyticsQuery,
   ReferralAnalyticsRow,
   ReferralAnalyticsSummary,
-  ReferralsRepositoryContract
+  ReferralsRepositoryContract,
+  ReferredPurchaseStats
 } from './referrals.types.js';
 
 @Injectable()
@@ -34,6 +35,23 @@ export class ReferralsRepository implements ReferralsRepositoryContract {
     `.execute(this.database.db);
 
     return result.rows[0]?.count ?? 0;
+  }
+
+  async getReferredPurchaseStats(userId: string): Promise<ReferredPurchaseStats> {
+    // Same "paid" definition as admin analytics: paid and not refunded.
+    const result = await sql<ReferredPurchaseStats>`
+      select
+        count(distinct o.customer_id)::integer as "payingReferredCount",
+        count(o.id)::integer as "paidOrders",
+        coalesce(sum(o.total_kobo), 0)::bigint::float8 as "totalSpentKobo"
+      from public.referrals r
+      join public.orders o on o.customer_id = r.referred_id
+      where r.referrer_id = ${userId}::uuid
+        and o.paid_at is not null
+        and o.order_status <> 'refunded'
+    `.execute(this.database.db);
+
+    return result.rows[0] ?? { payingReferredCount: 0, paidOrders: 0, totalSpentKobo: 0 };
   }
 
   async hasRedeemed(userId: string): Promise<boolean> {
