@@ -402,7 +402,9 @@ paths:
       parameters: []
       responses:
         '200':
-          description: The current user referral code, how many users they referred, and how those users buy (paying referrals, paid orders, total spent in kobo).
+          description: The current user referral code, how many users they referred, and
+            how those users buy (paying referrals, paid orders, total spent in
+            kobo).
         '401': &a6
           description: Missing, invalid, or expired Supabase JWT.
       security: &a7
