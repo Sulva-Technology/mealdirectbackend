@@ -25,6 +25,15 @@ export class OrderListQueryDto {
   @IsOptional()
   @IsIn(orderStatuses)
   status?: (typeof orderStatuses)[number];
+
+  @ApiPropertyOptional({
+    enum: ['active', 'archived'],
+    type: String,
+    description: "'active' (default) hides expired orders; 'archived' returns only expired orders."
+  })
+  @IsOptional()
+  @IsIn(['active', 'archived'])
+  view?: 'active' | 'archived';
 }
 
 export class OrderQuoteItemDto {
