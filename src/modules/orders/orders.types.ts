@@ -117,6 +117,9 @@ export type OrderSummary = {
   fulfillmentType: FulfillmentType;
   // Where to collect a pickup order (the vendor's instructions). Customer queries only.
   pickupInstructions?: string | null;
+  // The vendor's daily pickup window 'HH:MM' (Africa/Lagos). Customer queries only.
+  pickupOpensAt?: string | null;
+  pickupClosesAt?: string | null;
   specialInstructions: string | null;
   roomNumber: string | null;
   foodSubtotalKobo: number;

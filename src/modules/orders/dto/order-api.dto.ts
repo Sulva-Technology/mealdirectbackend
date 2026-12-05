@@ -201,6 +201,12 @@ export class OrderSummaryDto {
   })
   pickupInstructions?: string | null;
 
+  @ApiPropertyOptional({ nullable: true, type: String, example: '10:00' })
+  pickupOpensAt?: string | null;
+
+  @ApiPropertyOptional({ nullable: true, type: String, example: '18:00' })
+  pickupClosesAt?: string | null;
+
   @ApiPropertyOptional({ nullable: true, type: String })
   specialInstructions!: string | null;
 
