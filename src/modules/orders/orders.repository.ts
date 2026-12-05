@@ -337,6 +337,7 @@ export class OrdersRepository implements OrdersRepositoryContract {
       join public.campus_locations cl on cl.id = o.location_id
       where o.customer_id = ${customerId}::uuid
         and (${filters.status ?? null}::public.order_status is null or o.order_status = ${filters.status ?? null}::public.order_status)
+        and (${filters.view === 'archived'}::boolean = (o.order_status = 'expired'))
       order by o.created_at desc
     `.execute(this.database.db);
 
