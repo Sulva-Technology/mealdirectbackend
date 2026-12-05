@@ -12,6 +12,9 @@ export type WhatsAppNotificationTarget = {
   body: string;
   // Only populated while the order is out for delivery.
   deliveryCode: string | null;
+  // Only populated for a pickup order that is ready to collect.
+  pickupCode?: string | null;
+  pickupInstructions?: string | null;
 };
 
 export type WhatsAppNotificationReads = {
@@ -38,6 +41,10 @@ export function composeOrderUpdate(target: WhatsAppNotificationTarget): string {
   }
   if (target.eventType === 'order.out_for_delivery' && target.deliveryCode !== null) {
     lines.push(`Give the rider this code on arrival: *${target.deliveryCode}*`);
+  }
+  if (target.eventType === 'order.ready' && target.pickupCode) {
+    lines.push(`Show this pickup code to the vendor: *${target.pickupCode}*`);
+    if (target.pickupInstructions) lines.push(`Where to collect: ${target.pickupInstructions}`);
   }
   return lines.join('\n');
 }

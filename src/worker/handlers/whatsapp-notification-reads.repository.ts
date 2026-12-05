@@ -24,10 +24,13 @@ export class WhatsAppNotificationReadsRepository implements WhatsAppNotification
         n.event_type as "eventType",
         n.title as "title",
         n.body as "body",
-        case when n.event_type = 'order.out_for_delivery' then o.delivery_code else null end as "deliveryCode"
+        case when n.event_type = 'order.out_for_delivery' then o.delivery_code else null end as "deliveryCode",
+        case when n.event_type = 'order.ready' and o.fulfillment_type = 'pickup' then o.delivery_code else null end as "pickupCode",
+        case when n.event_type = 'order.ready' and o.fulfillment_type = 'pickup' then v.pickup_instructions else null end as "pickupInstructions"
       from public.notifications n
       join public.whatsapp_contacts c on c.user_id = n.recipient_user_id
       join public.orders o on o.id = n.aggregate_id and o.customer_id = n.recipient_user_id
+      join public.vendors v on v.id = o.vendor_id
       where n.source_outbox_event_id = ${outboxEventId}::uuid
         and n.aggregate_type = 'order'
         and c.linked_at is not null

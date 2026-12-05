@@ -45,6 +45,25 @@ describe('composeOrderUpdate', () => {
     expect(out).toContain('*4821*');
     expect(composeOrderUpdate(target({ deliveryCode: '4821' }))).not.toContain('4821');
   });
+
+  it('adds the pickup code and collection instructions when a pickup order is ready', () => {
+    const out = composeOrderUpdate(
+      target({
+        eventType: 'order.ready',
+        title: 'Ready for pickup',
+        body: 'Your order is ready.',
+        pickupCode: '7305',
+        pickupInstructions: 'Stall 4, behind the library'
+      })
+    );
+    expect(out).toContain('*7305*');
+    expect(out).toContain('Where to collect: Stall 4, behind the library');
+  });
+
+  it('omits the pickup block for delivery orders', () => {
+    const out = composeOrderUpdate(target({ eventType: 'order.ready', pickupCode: null }));
+    expect(out).not.toContain('pickup code');
+  });
 });
 
 describe('WhatsAppNotificationHandler', () => {
