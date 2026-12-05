@@ -84,6 +84,7 @@ export class AdminRepository {
         o.location_id::text as "locationId",
         o.order_status::text as "orderStatus",
         o.delivery_mode::text as "deliveryMode",
+        o.fulfillment_type as "fulfillmentType",
         o.room_number as "roomNumber",
         o.total_kobo as "totalKobo",
         o.currency,
@@ -128,6 +129,7 @@ export class AdminRepository {
         v.display_name as "vendorDisplayName",
         o.order_status::text as "orderStatus",
         o.delivery_mode::text as "deliveryMode",
+        o.fulfillment_type as "fulfillmentType",
         o.room_number as "roomNumber",
         o.service_date::text as "serviceDate",
         o.total_kobo as "totalKobo",
@@ -251,6 +253,7 @@ export class AdminRepository {
         o.room_number as "roomNumber",
         o.order_status::text as "orderStatus",
         o.delivery_mode::text as "deliveryMode",
+        o.fulfillment_type as "fulfillmentType",
         o.total_kobo as "totalKobo",
         dbo.sequence as "sequence"
       from public.delivery_batch_orders dbo

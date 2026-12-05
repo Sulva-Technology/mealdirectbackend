@@ -40,6 +40,7 @@ const HOSTEL = { id: 'loc-hostel', name: 'Hall A', type: 'hostel' as const };
 
 const quote = (totalKobo: number, extra: Record<string, unknown> = {}) => ({
   currency: 'NGN' as const,
+  fulfillmentType: 'delivery' as const,
   foodSubtotalKobo: totalKobo - 15_000,
   deliveryFeeKobo: 15_000,
   serviceFeeKobo: 0,

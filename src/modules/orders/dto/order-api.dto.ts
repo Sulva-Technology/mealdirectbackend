@@ -64,6 +64,9 @@ export class OrderQuoteDto {
   @ApiProperty({ type: String })
   currency!: string;
 
+  @ApiProperty({ enum: ['delivery', 'pickup'], type: String })
+  fulfillmentType!: string;
+
   @ApiProperty({ type: Number })
   foodSubtotalKobo!: number;
 
@@ -166,17 +169,37 @@ export class OrderSummaryDto {
   @ApiProperty({ type: String })
   deliverySlotName!: string;
 
-  @ApiProperty({ format: 'uuid', type: String })
-  locationId!: string;
+  @ApiProperty({
+    format: 'uuid',
+    nullable: true,
+    type: String,
+    description: 'Null for pickup orders.'
+  })
+  locationId!: string | null;
 
-  @ApiProperty({ type: String })
-  locationName!: string;
+  @ApiProperty({ nullable: true, type: String, description: 'Null for pickup orders.' })
+  locationName!: string | null;
 
   @ApiProperty({ enum: orderStatuses, type: String })
   orderStatus!: string;
 
   @ApiProperty({ type: String })
   deliveryMode!: string;
+
+  @ApiProperty({
+    enum: ['delivery', 'pickup'],
+    type: String,
+    description:
+      "'pickup' orders are collected from the vendor: no location, delivery fee or rider."
+  })
+  fulfillmentType!: string;
+
+  @ApiPropertyOptional({
+    nullable: true,
+    type: String,
+    description: "The vendor's instructions for collecting a pickup order (customer views)."
+  })
+  pickupInstructions?: string | null;
 
   @ApiPropertyOptional({ nullable: true, type: String })
   specialInstructions!: string | null;

@@ -107,6 +107,7 @@ const order: RiderOrderDetail = {
   serviceFeeKobo: 0,
   deliveryInstructions: 'Call at the gate.',
   deliveryMode: 'meal_direct_rider',
+  fulfillmentType: 'delivery',
   specialInstructions: null,
   roomNumber: null,
   deliverySlotId: assignment.deliverySlotId,

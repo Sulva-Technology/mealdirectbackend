@@ -39,6 +39,7 @@ const mockOrder: OrderDetail = {
   locationName: 'Main gate',
   orderStatus: 'paid',
   deliveryMode: 'meal_direct_rider',
+  fulfillmentType: 'delivery',
   specialInstructions: null,
   roomNumber: null,
   foodSubtotalKobo: 250000,

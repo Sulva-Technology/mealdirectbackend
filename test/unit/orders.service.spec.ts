@@ -107,6 +107,7 @@ const orderDetail: OrderDetail = {
   locationName: 'Hall One',
   orderStatus: 'pending_payment',
   deliveryMode: 'meal_direct_rider',
+  fulfillmentType: 'delivery',
   specialInstructions: null,
   roomNumber: null,
   foodSubtotalKobo: 500000,
@@ -192,6 +193,7 @@ describe('OrdersService', () => {
   it('quotes order totals from available menu items', async () => {
     await expect(service.quoteOrder(customer, orderInput)).resolves.toEqual({
       currency: 'NGN',
+      fulfillmentType: 'delivery',
       deliveryFeeKobo: 15000,
       serviceFeeKobo: 0,
       discountKobo: 0,
@@ -212,6 +214,7 @@ describe('OrdersService', () => {
 
     await expect(service.quoteOrder(customer, orderInput)).resolves.toEqual({
       currency: 'NGN',
+      fulfillmentType: 'delivery',
       deliveryFeeKobo: 15000,
       serviceFeeKobo: 5000,
       discountKobo: 0,
@@ -237,6 +240,7 @@ describe('OrdersService', () => {
 
     await expect(service.quoteOrder(customer, input)).resolves.toEqual({
       currency: 'NGN',
+      fulfillmentType: 'delivery',
       deliveryFeeKobo: 15000,
       serviceFeeKobo: 0,
       discountKobo: 0,
@@ -319,6 +323,7 @@ describe('OrdersService', () => {
 
     await expect(service.quoteOrder(customer, orderInput)).resolves.toEqual({
       currency: 'NGN',
+      fulfillmentType: 'delivery',
       deliveryFeeKobo: 25000,
       serviceFeeKobo: 0,
       discountKobo: 0,
@@ -444,6 +449,38 @@ describe('OrdersService', () => {
       customer.userId,
       input,
       'order-key',
+      expect.any(String),
+      0,
+      100_000_000,
+      defaultSurchargeConfig
+    );
+  });
+
+  it('quotes a pickup order with no delivery fee and skips the zone fee lookup', async () => {
+    const { locationId: _omit, ...base } = orderInput;
+    const input: CreateOrderDto = { ...base, fulfillmentType: 'pickup' };
+
+    await expect(service.quoteOrder(customer, input)).resolves.toMatchObject({
+      fulfillmentType: 'pickup',
+      deliveryFeeKobo: 0,
+      foodSubtotalKobo: 500000,
+      totalKobo: 500000
+    });
+    expect(repository.findZoneDeliveryFeeKobo).not.toHaveBeenCalled();
+  });
+
+  it('creates a pickup order without a location and without the hostel room check', async () => {
+    vi.mocked(repository.findLocationType).mockResolvedValue('hostel');
+    const { locationId: _omit, ...base } = orderInput;
+    const input: CreateOrderDto = { ...base, fulfillmentType: 'pickup' };
+
+    await service.createOrder(customer, input, 'pickup-key');
+
+    expect(repository.findLocationType).not.toHaveBeenCalled();
+    expect(repository.createOrder).toHaveBeenCalledWith(
+      customer.userId,
+      input,
+      'pickup-key',
       expect.any(String),
       0,
       100_000_000,

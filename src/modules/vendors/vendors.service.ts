@@ -346,6 +346,9 @@ export class VendorsService {
     if (input.defaultDeliveryMode !== undefined) {
       update.defaultDeliveryMode = input.defaultDeliveryMode;
     }
+    if (input.pickupEnabled !== undefined) update.pickupEnabled = input.pickupEnabled;
+    const pickupInstructions = normalizeNullableString(input.pickupInstructions);
+    if (pickupInstructions !== undefined) update.pickupInstructions = pickupInstructions;
 
     const profile = await this.repository.updateVendorProfile(vendorId, update);
     if (profile === undefined) {

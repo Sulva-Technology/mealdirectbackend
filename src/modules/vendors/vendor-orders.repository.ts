@@ -46,6 +46,7 @@ export class VendorOrdersRepository {
         cl.name as "locationName",
         o.order_status::text as "orderStatus",
         o.delivery_mode::text as "deliveryMode",
+        o.fulfillment_type as "fulfillmentType",
         o.special_instructions as "specialInstructions",
         o.room_number as "roomNumber",
         o.food_subtotal_kobo as "foodSubtotalKobo",
@@ -75,7 +76,7 @@ export class VendorOrdersRepository {
       from public.orders o
       join public.vendors v on v.id = o.vendor_id
       join public.delivery_slots ds on ds.id = o.delivery_slot_id
-      join public.campus_locations cl on cl.id = o.location_id
+      left join public.campus_locations cl on cl.id = o.location_id
       left join public.profiles p on p.id = o.customer_id
       where o.vendor_id = ${vendorId}::uuid
         and o.paid_at is not null
@@ -108,6 +109,7 @@ export class VendorOrdersRepository {
         cl.name as "locationName",
         o.order_status::text as "orderStatus",
         o.delivery_mode::text as "deliveryMode",
+        o.fulfillment_type as "fulfillmentType",
         o.special_instructions as "specialInstructions",
         o.room_number as "roomNumber",
         o.food_subtotal_kobo as "foodSubtotalKobo",
@@ -137,7 +139,7 @@ export class VendorOrdersRepository {
       from public.orders o
       join public.vendors v on v.id = o.vendor_id
       join public.delivery_slots ds on ds.id = o.delivery_slot_id
-      join public.campus_locations cl on cl.id = o.location_id
+      left join public.campus_locations cl on cl.id = o.location_id
       left join public.profiles p on p.id = o.customer_id
       where o.vendor_id = ${vendorId}::uuid
         and o.id = ${orderId}::uuid
@@ -180,6 +182,31 @@ export class VendorOrdersRepository {
     }
 
     return status;
+  }
+
+  // Verifies the customer's pickup code and hands the order over (ready -> delivered). Returns
+  // 'invalid_code' or 'locked' instead of throwing so the failed-attempt count is persisted.
+  async confirmPickupHandover(
+    orderId: string,
+    vendorId: string,
+    code: string,
+    actorUserId: string
+  ): Promise<'ok' | 'invalid_code' | 'locked'> {
+    const result = await sql<{ outcome: 'ok' | 'invalid_code' | 'locked' }>`
+      select public.confirm_pickup_handover(
+        ${orderId}::uuid,
+        ${vendorId}::uuid,
+        ${code},
+        ${actorUserId}::uuid
+      ) as outcome
+    `.execute(this.database.db);
+
+    const outcome = result.rows[0]?.outcome;
+    if (outcome === undefined) {
+      throw new Error('Pickup handover did not return an outcome.');
+    }
+
+    return outcome;
   }
 
   private async listOrderItems(orderId: string): Promise<OrderItem[]> {

@@ -49,6 +49,8 @@ const vendorProfile: VendorProfile = {
   status: 'approved',
   active: true,
   defaultDeliveryMode: 'meal_direct_rider',
+  pickupEnabled: false,
+  pickupInstructions: null,
   createdAt: '2026-06-15T08:00:00.000Z',
   updatedAt: '2026-06-15T08:00:00.000Z'
 };

@@ -13,11 +13,13 @@ import {
   Matches,
   MaxLength,
   Min,
+  ValidateIf,
   ValidateNested
 } from 'class-validator';
 
 const deliveryModes = ['vendor_delivery', 'meal_direct_rider'] as const;
 const paymentMethods = ['wallet', 'paystack'] as const;
+const fulfillmentTypes = ['delivery', 'pickup'] as const;
 
 function trimString(value: unknown): unknown {
   return typeof value === 'string' ? value.trim() : value;
@@ -77,9 +79,25 @@ export class CreateOrderDto {
   @IsDatabaseUuid()
   deliverySlotId!: string;
 
-  @ApiProperty({ format: 'uuid', type: String })
+  @ApiPropertyOptional({
+    description:
+      'Delivery location. Required for delivery orders; omit for pickup orders (ignored if sent).',
+    format: 'uuid',
+    type: String
+  })
+  @ValidateIf((order: { fulfillmentType?: string }) => order.fulfillmentType !== 'pickup')
   @IsDatabaseUuid()
-  locationId!: string;
+  locationId?: string;
+
+  @ApiPropertyOptional({
+    description:
+      "'delivery' (default) brings the order to locationId. 'pickup' lets the customer collect it from the vendor: no location, no delivery fee, no rider; the vendor must offer pickup. The customer shows the 4-digit code from deliveryHandoff to the vendor to collect.",
+    enum: fulfillmentTypes,
+    type: String
+  })
+  @IsOptional()
+  @IsIn(fulfillmentTypes)
+  fulfillmentType?: (typeof fulfillmentTypes)[number];
 
   @ApiPropertyOptional({ enum: deliveryModes, type: String })
   @IsOptional()

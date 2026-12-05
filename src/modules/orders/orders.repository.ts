@@ -33,11 +33,17 @@ export function hashOrderRequest(input: unknown): string {
 const deliveryHandoffInstruction =
   'Give this code to the rider only after you receive your order. The rider will ask for it to confirm delivery.';
 
-function buildDeliveryHandoff(deliveryCode: string | null | undefined): DeliveryHandoff | null {
+const pickupHandoffInstruction =
+  'Show this code to the vendor when you collect your order. The vendor will ask for it to hand the order over.';
+
+function buildDeliveryHandoff(
+  deliveryCode: string | null | undefined,
+  pickup = false
+): DeliveryHandoff | null {
   if (deliveryCode == null) return null;
   return {
     code: deliveryCode,
-    instruction: deliveryHandoffInstruction
+    instruction: pickup ? pickupHandoffInstruction : deliveryHandoffInstruction
   };
 }
 
@@ -74,7 +80,7 @@ export class OrdersRepository implements OrdersRepositoryContract {
           ${input.vendorId}::uuid,
           ${input.serviceDate}::date,
           ${input.deliverySlotId}::uuid,
-          ${input.locationId}::uuid,
+          ${input.locationId ?? null}::uuid,
           ${input.deliveryMode ?? null}::public.delivery_mode,
           ${JSON.stringify(items)}::jsonb,
           ${idempotencyKey},
@@ -86,7 +92,8 @@ export class OrdersRepository implements OrdersRepositoryContract {
           ${largeOrderSurcharge.surchargeBps}::integer,
           ${largeOrderSurcharge.surchargeFlatKobo}::integer,
           ${largeOrderSurcharge.accepted}::boolean,
-          ${input.pointDelivery ?? false}::boolean
+          ${input.pointDelivery ?? false}::boolean,
+          ${input.fulfillmentType ?? 'delivery'}::text
         ) as order_id
       `.execute(trx);
 
@@ -97,11 +104,14 @@ export class OrdersRepository implements OrdersRepositoryContract {
 
       const deliveryCode = await this.ensureOrderDeliveryMetadata(
         orderId,
-        normalizeRoomNumber(input.roomNumber),
+        input.fulfillmentType === 'pickup' ? null : normalizeRoomNumber(input.roomNumber),
         trx
       );
 
-      return { orderId, deliveryHandoff: buildDeliveryHandoff(deliveryCode) };
+      return {
+        orderId,
+        deliveryHandoff: buildDeliveryHandoff(deliveryCode, input.fulfillmentType === 'pickup')
+      };
     });
   }
 
@@ -129,7 +139,7 @@ export class OrdersRepository implements OrdersRepositoryContract {
           ${input.vendorId}::uuid,
           ${input.serviceDate}::date,
           ${input.deliverySlotId}::uuid,
-          ${input.locationId}::uuid,
+          ${input.locationId ?? null}::uuid,
           ${input.deliveryMode ?? null}::public.delivery_mode,
           ${JSON.stringify(items)}::jsonb,
           ${idempotencyKey},
@@ -141,7 +151,8 @@ export class OrdersRepository implements OrdersRepositoryContract {
           ${largeOrderSurcharge.surchargeBps}::integer,
           ${largeOrderSurcharge.surchargeFlatKobo}::integer,
           ${largeOrderSurcharge.accepted}::boolean,
-          ${input.pointDelivery ?? false}::boolean
+          ${input.pointDelivery ?? false}::boolean,
+          ${input.fulfillmentType ?? 'delivery'}::text
         ) as order_id
       `.execute(trx);
 
@@ -152,11 +163,14 @@ export class OrdersRepository implements OrdersRepositoryContract {
 
       const deliveryCode = await this.ensureOrderDeliveryMetadata(
         orderId,
-        normalizeRoomNumber(input.roomNumber),
+        input.fulfillmentType === 'pickup' ? null : normalizeRoomNumber(input.roomNumber),
         trx
       );
 
-      return { orderId, deliveryHandoff: buildDeliveryHandoff(deliveryCode) };
+      return {
+        orderId,
+        deliveryHandoff: buildDeliveryHandoff(deliveryCode, input.fulfillmentType === 'pickup')
+      };
     });
   }
 
@@ -302,6 +316,8 @@ export class OrdersRepository implements OrdersRepositoryContract {
         cl.name as "locationName",
         o.order_status::text as "orderStatus",
         o.delivery_mode::text as "deliveryMode",
+        o.fulfillment_type as "fulfillmentType",
+        v.pickup_instructions as "pickupInstructions",
         o.special_instructions as "specialInstructions",
         o.room_number as "roomNumber",
         o.food_subtotal_kobo as "foodSubtotalKobo",
@@ -328,13 +344,16 @@ export class OrdersRepository implements OrdersRepositoryContract {
           when o.delivery_code is null then null
           else jsonb_build_object(
             'code', o.delivery_code,
-            'instruction', ${deliveryHandoffInstruction}::text
+            'instruction', case
+              when o.fulfillment_type = 'pickup' then ${pickupHandoffInstruction}::text
+              else ${deliveryHandoffInstruction}::text
+            end
           )
         end as "deliveryHandoff"
       from public.orders o
       join public.vendors v on v.id = o.vendor_id
       join public.delivery_slots ds on ds.id = o.delivery_slot_id
-      join public.campus_locations cl on cl.id = o.location_id
+      left join public.campus_locations cl on cl.id = o.location_id
       where o.customer_id = ${customerId}::uuid
         and (${filters.status ?? null}::public.order_status is null or o.order_status = ${filters.status ?? null}::public.order_status)
       order by o.created_at desc
@@ -391,6 +410,8 @@ export class OrdersRepository implements OrdersRepositoryContract {
         cl.name as "locationName",
         o.order_status::text as "orderStatus",
         o.delivery_mode::text as "deliveryMode",
+        o.fulfillment_type as "fulfillmentType",
+        v.pickup_instructions as "pickupInstructions",
         o.special_instructions as "specialInstructions",
         o.room_number as "roomNumber",
         o.food_subtotal_kobo as "foodSubtotalKobo",
@@ -418,13 +439,16 @@ export class OrdersRepository implements OrdersRepositoryContract {
           when o.delivery_code is null then null
           else jsonb_build_object(
             'code', o.delivery_code,
-            'instruction', ${deliveryHandoffInstruction}::text
+            'instruction', case
+              when o.fulfillment_type = 'pickup' then ${pickupHandoffInstruction}::text
+              else ${deliveryHandoffInstruction}::text
+            end
           )
         end as "deliveryHandoff"
       from public.orders o
       join public.vendors v on v.id = o.vendor_id
       join public.delivery_slots ds on ds.id = o.delivery_slot_id
-      join public.campus_locations cl on cl.id = o.location_id
+      left join public.campus_locations cl on cl.id = o.location_id
       left join public.delivery_batch_orders dbo on dbo.order_id = o.id
       where o.customer_id = ${customerId}::uuid
         and o.id = ${orderId}::uuid

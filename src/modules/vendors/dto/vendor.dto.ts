@@ -315,6 +315,27 @@ export class UpdateVendorProfileDto {
   @IsOptional()
   @IsIn(deliveryModes)
   defaultDeliveryMode?: (typeof deliveryModes)[number];
+
+  @ApiPropertyOptional({
+    type: Boolean,
+    description:
+      'Offer customer self-pickup. Customers can then place pickup orders (no delivery fee, no rider) and collect them from the vendor.'
+  })
+  @IsOptional()
+  @IsBoolean()
+  pickupEnabled?: boolean;
+
+  @ApiPropertyOptional({
+    maxLength: 500,
+    nullable: true,
+    type: String,
+    description: 'Where and how the customer collects a pickup order. Null clears it.'
+  })
+  @IsOptional()
+  @ValidateIf((_, value) => value !== null)
+  @IsString()
+  @MaxLength(500)
+  pickupInstructions?: string | null;
 }
 
 export class UpsertPayoutAccountDto {
@@ -589,6 +610,12 @@ export class VendorProfileDto {
 
   @ApiProperty({ enum: deliveryModes, type: String })
   defaultDeliveryMode!: string;
+
+  @ApiProperty({ type: Boolean })
+  pickupEnabled!: boolean;
+
+  @ApiProperty({ nullable: true, type: String })
+  pickupInstructions!: string | null;
 
   @ApiProperty({ type: String })
   createdAt!: string;

@@ -122,6 +122,8 @@ export class VendorsRepository implements VendorsRepositoryContract {
           status::text as "status",
           active,
           default_delivery_mode::text as "defaultDeliveryMode",
+          pickup_enabled as "pickupEnabled",
+          pickup_instructions as "pickupInstructions",
           created_at::text as "createdAt",
           updated_at::text as "updatedAt"
         from public.vendors
@@ -153,6 +155,8 @@ export class VendorsRepository implements VendorsRepositoryContract {
         status::text as "status",
         active,
         default_delivery_mode::text as "defaultDeliveryMode",
+        pickup_enabled as "pickupEnabled",
+        pickup_instructions as "pickupInstructions",
         created_at::text as "createdAt",
         updated_at::text as "updatedAt"
       from public.vendors
@@ -185,6 +189,8 @@ export class VendorsRepository implements VendorsRepositoryContract {
     const hasKitchenLocation = Object.hasOwn(input, 'kitchenLocation');
     const hasServiceFeeKobo = Object.hasOwn(input, 'serviceFeeKobo');
     const hasDefaultDeliveryMode = Object.hasOwn(input, 'defaultDeliveryMode');
+    const hasPickupEnabled = Object.hasOwn(input, 'pickupEnabled');
+    const hasPickupInstructions = Object.hasOwn(input, 'pickupInstructions');
 
     const result = await sql<VendorProfile>`
       update public.vendors
@@ -220,6 +226,14 @@ export class VendorsRepository implements VendorsRepositoryContract {
             when ${hasDefaultDeliveryMode} then ${input.defaultDeliveryMode ?? null}::public.delivery_mode
             else default_delivery_mode
           end,
+          pickup_enabled = case
+            when ${hasPickupEnabled} then ${input.pickupEnabled ?? false}::boolean
+            else pickup_enabled
+          end,
+          pickup_instructions = case
+            when ${hasPickupInstructions} then ${input.pickupInstructions ?? null}
+            else pickup_instructions
+          end,
           updated_at = now()
       where id = ${vendorId}::uuid
       returning
@@ -237,6 +251,8 @@ export class VendorsRepository implements VendorsRepositoryContract {
         status::text as "status",
         active,
         default_delivery_mode::text as "defaultDeliveryMode",
+        pickup_enabled as "pickupEnabled",
+        pickup_instructions as "pickupInstructions",
         created_at::text as "createdAt",
         updated_at::text as "updatedAt"
     `.execute(this.database.db);

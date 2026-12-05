@@ -87,6 +87,7 @@ export class BatchesRepository implements BatchesRepositoryContract {
         cl.name as "locationName",
         o.order_status::text as "orderStatus",
         o.delivery_mode::text as "deliveryMode",
+        o.fulfillment_type as "fulfillmentType",
         o.special_instructions as "specialInstructions",
         o.room_number as "roomNumber",
         o.food_subtotal_kobo as "foodSubtotalKobo",

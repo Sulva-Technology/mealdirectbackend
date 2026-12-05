@@ -23,6 +23,17 @@ export class VendorOrderIdParamDto {
   orderId!: string;
 }
 
+export class VendorPickupHandoverDto {
+  @ApiProperty({
+    description: "The customer's 4-digit pickup code (deliveryHandoff.code on their order).",
+    example: '4821',
+    pattern: '^[0-9]{4}$',
+    type: String
+  })
+  @Matches(/^[0-9]{4}$/, { message: 'Pickup code must be 4 digits.' })
+  code!: string;
+}
+
 export class VendorOrderListQueryDto {
   @ApiPropertyOptional({ enum: orderStatuses, type: String })
   @IsOptional()

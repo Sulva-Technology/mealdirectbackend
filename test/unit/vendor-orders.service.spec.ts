@@ -1,4 +1,9 @@
-import { ForbiddenException, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ForbiddenException,
+  HttpException,
+  NotFoundException
+} from '@nestjs/common';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { AuthenticatedActor } from '../../src/modules/auth/actor-context.js';
@@ -30,6 +35,7 @@ const orderSummary: OrderSummary = {
   locationName: 'Main gate',
   orderStatus: 'paid',
   deliveryMode: 'meal_direct_rider',
+  fulfillmentType: 'delivery',
   specialInstructions: null,
   roomNumber: null,
   foodSubtotalKobo: 250000,
@@ -64,6 +70,7 @@ type MockVendorOrdersRepository = {
   listVendorOrders: ReturnType<typeof vi.fn>;
   findVendorOrderById: ReturnType<typeof vi.fn>;
   transitionOrderStatus: ReturnType<typeof vi.fn>;
+  confirmPickupHandover: ReturnType<typeof vi.fn>;
 };
 
 function createMockRepository(): MockVendorOrdersRepository {
@@ -71,7 +78,8 @@ function createMockRepository(): MockVendorOrdersRepository {
     assertVendorAccess: vi.fn().mockResolvedValue(true),
     listVendorOrders: vi.fn().mockResolvedValue([orderSummary]),
     findVendorOrderById: vi.fn().mockResolvedValue(orderDetail),
-    transitionOrderStatus: vi.fn().mockResolvedValue('ready')
+    transitionOrderStatus: vi.fn().mockResolvedValue('ready'),
+    confirmPickupHandover: vi.fn().mockResolvedValue('ok')
   };
 }
 
@@ -122,5 +130,81 @@ describe('VendorOrdersService', () => {
 
     expect(repository.transitionOrderStatus).toHaveBeenCalledWith(orderId, 'ready', userId);
     expect(result).toEqual(orderDetail);
+  });
+
+  describe('handoverPickupOrder', () => {
+    const readyPickup: OrderDetail = {
+      ...orderDetail,
+      fulfillmentType: 'pickup',
+      locationId: null,
+      locationName: null,
+      orderStatus: 'ready'
+    };
+
+    beforeEach(() => {
+      vi.mocked(repository.findVendorOrderById).mockResolvedValue(readyPickup);
+    });
+
+    it('hands over a ready pickup order when the code matches', async () => {
+      const result = await service.handoverPickupOrder(actor, orderId, '4821');
+
+      expect(repository.confirmPickupHandover).toHaveBeenCalledWith(
+        orderId,
+        vendorId,
+        '4821',
+        userId
+      );
+      expect(result).toEqual(readyPickup);
+    });
+
+    it('rejects delivery orders', async () => {
+      vi.mocked(repository.findVendorOrderById).mockResolvedValue({
+        ...readyPickup,
+        fulfillmentType: 'delivery'
+      });
+
+      await expect(service.handoverPickupOrder(actor, orderId, '4821')).rejects.toBeInstanceOf(
+        BadRequestException
+      );
+      expect(repository.confirmPickupHandover).not.toHaveBeenCalled();
+    });
+
+    it('rejects a pickup order that is not ready yet', async () => {
+      vi.mocked(repository.findVendorOrderById).mockResolvedValue({
+        ...readyPickup,
+        orderStatus: 'paid'
+      });
+
+      await expect(service.handoverPickupOrder(actor, orderId, '4821')).rejects.toBeInstanceOf(
+        BadRequestException
+      );
+      expect(repository.confirmPickupHandover).not.toHaveBeenCalled();
+    });
+
+    it('rejects a wrong code with a 400', async () => {
+      vi.mocked(repository.confirmPickupHandover).mockResolvedValue('invalid_code');
+
+      await expect(service.handoverPickupOrder(actor, orderId, '0000')).rejects.toBeInstanceOf(
+        BadRequestException
+      );
+    });
+
+    it('answers 429 once the order is locked after repeated wrong codes', async () => {
+      vi.mocked(repository.confirmPickupHandover).mockResolvedValue('locked');
+
+      const error: unknown = await service
+        .handoverPickupOrder(actor, orderId, '4821')
+        .catch((caught: unknown) => caught);
+      expect(error).toBeInstanceOf(HttpException);
+      expect((error as HttpException).getStatus()).toBe(429);
+    });
+
+    it('maps a missing order to NotFoundException', async () => {
+      vi.mocked(repository.findVendorOrderById).mockResolvedValue(undefined);
+
+      await expect(service.handoverPickupOrder(actor, orderId, '4821')).rejects.toBeInstanceOf(
+        NotFoundException
+      );
+    });
   });
 });

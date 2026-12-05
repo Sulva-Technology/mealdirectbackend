@@ -1,4 +1,14 @@
-import { Controller, Get, HttpCode, Inject, Param, Post, Query, UseGuards } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Get,
+  HttpCode,
+  Inject,
+  Param,
+  Post,
+  Query,
+  UseGuards
+} from '@nestjs/common';
 import {
   ApiBadRequestResponse,
   ApiBearerAuth,
@@ -21,7 +31,8 @@ import {
   VendorOrderDetailEnvelopeDto,
   VendorOrderIdParamDto,
   VendorOrderListEnvelopeDto,
-  VendorOrderListQueryDto
+  VendorOrderListQueryDto,
+  VendorPickupHandoverDto
 } from './dto/vendor-orders.dto.js';
 import { VendorOrdersService } from './vendor-orders.service.js';
 import type { OrderDetail, OrderSummary } from '../orders/orders.types.js';
@@ -81,5 +92,27 @@ export class VendorOrdersController {
     @Param() params: VendorOrderIdParamDto
   ): Promise<SuccessEnvelope<OrderDetail>> {
     return createSuccessEnvelope(await this.ordersService.readyOrder(actor, params.orderId));
+  }
+
+  @Post(':orderId/handover')
+  @HttpCode(200)
+  @ApiParam({ format: 'uuid', name: 'orderId', type: String })
+  @ApiOkResponse({
+    description:
+      'Pickup order handed to the customer: the 4-digit code matched and the order is now delivered.',
+    type: VendorOrderDetailEnvelopeDto
+  })
+  @ApiNotFoundResponse({ description: 'Order not found for this vendor.' })
+  @ApiBadRequestResponse({
+    description: 'Not a pickup order, not ready yet, or the pickup code is incorrect.'
+  })
+  async handoverPickupOrder(
+    @CurrentActor() actor: AuthenticatedActor,
+    @Param() params: VendorOrderIdParamDto,
+    @Body() body: VendorPickupHandoverDto
+  ): Promise<SuccessEnvelope<OrderDetail>> {
+    return createSuccessEnvelope(
+      await this.ordersService.handoverPickupOrder(actor, params.orderId, body.code)
+    );
   }
 }

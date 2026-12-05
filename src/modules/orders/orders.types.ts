@@ -19,6 +19,8 @@ export type PaymentStatus =
   | 'refunded'
   | 'successful';
 
+export type FulfillmentType = 'delivery' | 'pickup';
+
 export type OrderQuoteItem = {
   menuItemId: string;
   name: string;
@@ -35,6 +37,7 @@ export type OrderQuoteItem = {
 
 export type OrderQuote = {
   currency: 'NGN';
+  fulfillmentType: FulfillmentType;
   foodSubtotalKobo: number;
   deliveryFeeKobo: number;
   serviceFeeKobo: number;
@@ -105,10 +108,15 @@ export type OrderSummary = {
   serviceDate: string;
   deliverySlotId: string;
   deliverySlotName: string;
-  locationId: string;
-  locationName: string;
+  // Null for pickup orders, which have no delivery location.
+  locationId: string | null;
+  locationName: string | null;
   orderStatus: OrderStatus;
   deliveryMode: string;
+  // 'pickup' orders are collected from the vendor: no location, zone, delivery fee or rider.
+  fulfillmentType: FulfillmentType;
+  // Where to collect a pickup order (the vendor's instructions). Customer queries only.
+  pickupInstructions?: string | null;
   specialInstructions: string | null;
   roomNumber: string | null;
   foodSubtotalKobo: number;

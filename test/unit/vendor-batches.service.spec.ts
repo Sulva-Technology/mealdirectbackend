@@ -49,6 +49,7 @@ const orderSummary: OrderSummary = {
   locationName: 'Main gate',
   orderStatus: 'ready',
   deliveryMode: 'meal_direct_rider',
+  fulfillmentType: 'delivery',
   specialInstructions: null,
   roomNumber: null,
   foodSubtotalKobo: 250000,

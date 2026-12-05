@@ -16,6 +16,9 @@ export type VendorProfile = {
   status: VendorStatus;
   active: boolean;
   defaultDeliveryMode: DeliveryMode;
+  // Vendor offers customer self-pickup; pickupInstructions tells the customer where to collect.
+  pickupEnabled: boolean;
+  pickupInstructions: string | null;
   createdAt: string;
   updatedAt: string;
 };
@@ -43,6 +46,8 @@ export type VendorProfileUpdateInput = {
   kitchenLocation?: string | null;
   serviceFeeKobo?: number | null;
   defaultDeliveryMode?: DeliveryMode;
+  pickupEnabled?: boolean;
+  pickupInstructions?: string | null;
 };
 
 export type VendorPayoutAccount = {

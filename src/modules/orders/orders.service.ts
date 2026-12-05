@@ -27,6 +27,10 @@ function customerOnly(actor: AuthenticatedActor): void {
   }
 }
 
+function isPickup(input: CreateOrderDto): boolean {
+  return input.fulfillmentType === 'pickup';
+}
+
 function notFound(message: string): NotFoundException {
   return new NotFoundException({
     code: ErrorCodes.NOT_FOUND,
@@ -111,7 +115,12 @@ export class OrdersService {
     const quotedItems = await this.repository.quoteOrder(input);
     this.assertAllItemsQuoted(input, quotedItems);
 
-    const zoneFeeKobo = await this.repository.findZoneDeliveryFeeKobo(input.locationId);
+    // Pickup orders have no location or zone and pay no delivery fee.
+    const pickup = isPickup(input);
+    const zoneFeeKobo =
+      pickup || input.locationId === undefined
+        ? null
+        : await this.repository.findZoneDeliveryFeeKobo(input.locationId);
     const serviceFeeKobo = quotedItems.some((item) => item.triggersTakeawayFee)
       ? await this.resolveServiceFeeKobo(input.vendorId)
       : 0;
@@ -121,7 +130,7 @@ export class OrdersService {
         unitPriceCents: item.unitPriceKobo,
         quantity: item.quantity
       })),
-      deliveryFeeCents: zoneFeeKobo ?? this.env.get('DELIVERY_FEE_KOBO'),
+      deliveryFeeCents: pickup ? 0 : (zoneFeeKobo ?? this.env.get('DELIVERY_FEE_KOBO')),
       serviceFeeCents: serviceFeeKobo,
       ...(input.paymentMethod === 'wallet'
         ? {}
@@ -133,6 +142,7 @@ export class OrdersService {
     return {
       quote: {
         currency: 'NGN',
+        fulfillmentType: pickup ? 'pickup' : 'delivery',
         deliveryFeeKobo: pricing.deliveryFeeCents,
         serviceFeeKobo: pricing.serviceFeeCents,
         discountKobo: pricing.discountCents,
@@ -147,6 +157,10 @@ export class OrdersService {
   }
 
   private async assertRoomNumberWhenHostel(input: CreateOrderDto): Promise<void> {
+    if (isPickup(input) || input.locationId === undefined) {
+      return;
+    }
+
     const locationType = await this.repository.findLocationType(input.locationId);
     const roomNumber = input.roomNumber?.trim();
 
