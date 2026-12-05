@@ -142,6 +142,76 @@ describe('AdminService', () => {
     };
   });
 
+  describe('completePickupOrder', () => {
+    const orderId = '99999999-9999-4999-8999-999999999991';
+    const readyPickup = { id: orderId, campusId, fulfillmentType: 'pickup', orderStatus: 'ready' };
+
+    function withOrder(order: Record<string, unknown>) {
+      const completePickupOrder = vi.fn().mockResolvedValue({ ...order, orderStatus: 'delivered' });
+      const getOrder = vi.fn().mockResolvedValue(order);
+      const svc = new AdminService(
+        { ...(repository as object), getOrder, completePickupOrder } as unknown as AdminRepository,
+        envMock(),
+        invitations,
+        auth
+      );
+      return { svc, completePickupOrder, getOrder };
+    }
+
+    it('completes a ready pickup order and passes the reason and admin through', async () => {
+      const { svc, completePickupOrder } = withOrder(readyPickup);
+
+      const result = await svc.completePickupOrder(campusAdmin, orderId, {
+        reason: 'Vendor locked out; customer verified in person.'
+      });
+
+      expect(completePickupOrder).toHaveBeenCalledWith(
+        orderId,
+        campusAdmin.userId,
+        'Vendor locked out; customer verified in person.'
+      );
+      expect(result).toMatchObject({ orderStatus: 'delivered' });
+    });
+
+    it('scopes the lookup to the admin campus', async () => {
+      const { svc, getOrder } = withOrder(readyPickup);
+
+      await svc.completePickupOrder(campusAdmin, orderId, { reason: 'Lost code.' });
+
+      expect(getOrder).toHaveBeenCalledWith(orderId, campusId);
+    });
+
+    it('rejects delivery orders', async () => {
+      const { svc, completePickupOrder } = withOrder({
+        ...readyPickup,
+        fulfillmentType: 'delivery'
+      });
+
+      await expect(
+        svc.completePickupOrder(campusAdmin, orderId, { reason: 'Lost code.' })
+      ).rejects.toMatchObject({ status: 400 });
+      expect(completePickupOrder).not.toHaveBeenCalled();
+    });
+
+    it('rejects pickup orders that are not ready yet', async () => {
+      const { svc, completePickupOrder } = withOrder({ ...readyPickup, orderStatus: 'paid' });
+
+      await expect(
+        svc.completePickupOrder(campusAdmin, orderId, { reason: 'Lost code.' })
+      ).rejects.toMatchObject({ status: 400 });
+      expect(completePickupOrder).not.toHaveBeenCalled();
+    });
+
+    it('turns a database failure into a 400', async () => {
+      const { svc, completePickupOrder } = withOrder(readyPickup);
+      completePickupOrder.mockRejectedValue(new Error('invalid order status transition'));
+
+      await expect(
+        svc.completePickupOrder(campusAdmin, orderId, { reason: 'Lost code.' })
+      ).rejects.toMatchObject({ status: 400 });
+    });
+  });
+
   it('pins campus admins to their own campus scope', async () => {
     await service.listOrders(campusAdmin, { campusId, limit: 20 });
 

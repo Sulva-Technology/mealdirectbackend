@@ -46,6 +46,7 @@ import type {
   AdminSettlementAdjustmentDto,
   AdminSettlementGenerationDto,
   AdminSettlementQueryDto,
+  AdminPickupHandoverDto,
   AdminStatusTransitionDto,
   AdminUserListQueryDto,
   AdminVendorListQueryDto,
@@ -255,6 +256,30 @@ export class AdminService {
       );
     } catch (error) {
       throw badRequest(error instanceof Error ? error.message : 'Order status transition failed.');
+    }
+  }
+
+  // Complete a ready pickup order without the customer's code (lost code, or the vendor was
+  // locked out after repeated wrong codes). Recorded in the order history with the reason.
+  async completePickupOrder(
+    actor: AuthenticatedActor,
+    orderId: string,
+    input: AdminPickupHandoverDto
+  ): Promise<AdminRecord> {
+    const order = await this.getOrder(actor, orderId);
+    if (order['fulfillmentType'] !== 'pickup') {
+      throw badRequest('Only pickup orders can be completed this way.');
+    }
+    if (order['orderStatus'] !== 'ready') {
+      throw badRequest('The pickup order must be marked ready by the vendor first.');
+    }
+    try {
+      return this.requireRecord(
+        await this.repository.completePickupOrder(orderId, actor.userId, input.reason),
+        'Order was not found.'
+      );
+    } catch (error) {
+      throw badRequest(error instanceof Error ? error.message : 'Pickup handover failed.');
     }
   }
 

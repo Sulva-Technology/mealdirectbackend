@@ -371,6 +371,21 @@ export class AdminStatusTransitionDto {
   reason?: string;
 }
 
+export class AdminPickupHandoverDto {
+  @ApiPropertyOptional({
+    description:
+      'Why the vendor could not complete the handover with the customer code (recorded in the order history). Required, 3-500 characters.',
+    maxLength: 500,
+    minLength: 3,
+    type: String
+  })
+  @Transform(({ value }) => trimString(value))
+  @IsString()
+  @MinLength(3)
+  @MaxLength(500)
+  reason!: string;
+}
+
 export class AdminReasonDto {
   @ApiPropertyOptional({ maxLength: 500, type: String })
   @IsOptional()

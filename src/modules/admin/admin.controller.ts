@@ -77,6 +77,7 @@ import {
   AdminSettlementAdjustmentDto,
   AdminSettlementGenerationDto,
   AdminSettlementQueryDto,
+  AdminPickupHandoverDto,
   AdminStatusTransitionDto,
   AdminUserIdParamDto,
   AdminUserListQueryDto,
@@ -163,6 +164,24 @@ export class AdminController {
     @Body() input: AdminStatusTransitionDto
   ): Promise<SuccessEnvelope<AdminRecord>> {
     return createSuccessEnvelope(await this.admin.transitionOrder(actor, params.orderId, input));
+  }
+
+  @Post('orders/:orderId/pickup-handover')
+  @HttpCode(200)
+  @RequirePermission('vendors:manage')
+  @ApiParam({ format: 'uuid', name: 'orderId', type: String })
+  @ApiOkResponse({
+    description:
+      'Ready pickup order completed by an admin without the customer code (reason recorded in the order history).'
+  })
+  async completePickupOrder(
+    @CurrentActor() actor: AuthenticatedActor,
+    @Param() params: AdminOrderIdParamDto,
+    @Body() input: AdminPickupHandoverDto
+  ): Promise<SuccessEnvelope<AdminRecord>> {
+    return createSuccessEnvelope(
+      await this.admin.completePickupOrder(actor, params.orderId, input)
+    );
   }
 
   @Post('orders/:orderId/notes')

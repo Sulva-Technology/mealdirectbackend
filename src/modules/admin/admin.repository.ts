@@ -85,6 +85,7 @@ export class AdminRepository {
         o.order_status::text as "orderStatus",
         o.delivery_mode::text as "deliveryMode",
         o.fulfillment_type as "fulfillmentType",
+        (o.fulfillment_type = 'pickup' and o.pickup_code_attempts >= 5) as "pickupLocked",
         o.room_number as "roomNumber",
         o.total_kobo as "totalKobo",
         o.currency,
@@ -130,6 +131,8 @@ export class AdminRepository {
         o.order_status::text as "orderStatus",
         o.delivery_mode::text as "deliveryMode",
         o.fulfillment_type as "fulfillmentType",
+        o.pickup_code_attempts as "pickupCodeAttempts",
+        (o.fulfillment_type = 'pickup' and o.pickup_code_attempts >= 5) as "pickupLocked",
         o.room_number as "roomNumber",
         o.service_date::text as "serviceDate",
         o.total_kobo as "totalKobo",
@@ -175,6 +178,26 @@ export class AdminRepository {
         ${status}::public.order_status,
         ${actorUserId}::uuid,
         ${reason ?? null}::text
+      )
+    `.execute(this.database.db);
+    return this.getOrder(orderId);
+  }
+
+  // Admin override for a pickup order the vendor could not hand over with the customer's code
+  // (lost code, or locked after 5 wrong codes). Ready -> delivered, flagged in the history.
+  async completePickupOrder(
+    orderId: string,
+    actorUserId: string,
+    reason: string
+  ): Promise<AdminRecord | undefined> {
+    await sql`
+      select public.transition_order_status(
+        ${orderId}::uuid,
+        'delivered'::public.order_status,
+        ${actorUserId}::uuid,
+        ${reason}::text,
+        null::text,
+        ${JSON.stringify({ override: 'admin_pickup_handover' })}::jsonb
       )
     `.execute(this.database.db);
     return this.getOrder(orderId);
