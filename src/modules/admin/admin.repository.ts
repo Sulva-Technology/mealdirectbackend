@@ -98,6 +98,7 @@ export class AdminRepository {
       join public.vendors v on v.id = o.vendor_id
       left join public.profiles p on p.id = o.customer_id
       where (${campusId ?? query.campusId ?? null}::uuid is null or o.campus_id = ${campusId ?? query.campusId ?? null}::uuid)
+        and (${query.view === 'archived'}::boolean = (o.order_status = 'expired'))
         and (${query.status ?? null}::public.order_status is null or o.order_status = ${query.status ?? null}::public.order_status)
         and (${query.vendorId ?? null}::uuid is null or o.vendor_id = ${query.vendorId ?? null}::uuid)
         and (${query.slotId ?? null}::uuid is null or o.delivery_slot_id = ${query.slotId ?? null}::uuid)
