@@ -117,7 +117,7 @@ export class ReferralsRepository implements ReferralsRepositoryContract {
         count(distinct r.referred_id)::integer as "referredCount",
         count(distinct po.customer_id)::integer as "payingReferredCount",
         count(po.customer_id)::integer as "paidOrders",
-        coalesce(sum(po.total_kobo), 0)::integer as "totalSpentKobo"
+        coalesce(sum(po.total_kobo), 0)::bigint::float8 as "totalSpentKobo"
       from public.referrals r
       join public.profiles p on p.id = r.referrer_id
       left join paid_orders po on po.customer_id = r.referred_id
@@ -143,7 +143,7 @@ export class ReferralsRepository implements ReferralsRepositoryContract {
         count(distinct r.referred_id)::integer as "referredUsers",
         count(distinct po.customer_id)::integer as "payingReferredUsers",
         count(po.customer_id)::integer as "paidOrders",
-        coalesce(sum(po.total_kobo), 0)::integer as "totalSpentKobo"
+        coalesce(sum(po.total_kobo), 0)::bigint::float8 as "totalSpentKobo"
       from public.referrals r
       left join paid_orders po on po.customer_id = r.referred_id
     `.execute(this.database.db);
