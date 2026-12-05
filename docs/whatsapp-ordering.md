@@ -10,7 +10,9 @@ messages are sent until it is configured.
    minutes, only its SHA-256 hash is stored). The customer enters it in the app under
    _Profile → Order on WhatsApp_ (`#/whatsapp` in the customer app, `POST /v1/whatsapp/link`). The number is now tied to their account.
 2. **Order.** The linked customer chats: slot → vendor → menu (with soup and quantity) → cart →
-   delivery place (room number for hostels) → priced summary → pay.
+   delivery or pickup (only asked when the vendor offers pickup) → delivery place (room number for
+   hostels; skipped for pickup) → priced summary → pay. A pickup order has no delivery fee; after
+   paying, the customer shows the 4-digit pickup code to the vendor to collect it.
 3. **Pay.** _Card_ creates a pending order and replies with the Paystack checkout link.
    _Wallet_ (offered only when the balance covers the order) creates the order already paid.
 4. **Track.** Order updates (accepted, ready, out for delivery, delivered, ...) are mirrored from the

@@ -70,6 +70,7 @@ export type ConversationState =
   | 'choosing_quantity'
   | 'choosing_soup'
   | 'cart'
+  | 'choosing_fulfillment'
   | 'choosing_location'
   | 'entering_room'
   | 'confirming';
@@ -106,6 +107,9 @@ export type SessionContext = {
   pending?: PendingItem;
   menuPage?: number;
   locationPage?: number;
+  // Set once the vendor offers pickup and the customer has chosen how to get the order.
+  fulfillmentType?: 'delivery' | 'pickup';
+  pickupInstructions?: string;
   locationId?: string;
   locationName?: string;
   locationType?: 'department' | 'hostel';
@@ -143,6 +147,8 @@ export type MenuOption = {
 };
 
 export type SoupOption = { id: string; name: string };
+
+export type VendorPickup = { pickupEnabled: boolean; pickupInstructions: string | null };
 
 export type LocationOption = { id: string; name: string; type: 'department' | 'hostel' };
 

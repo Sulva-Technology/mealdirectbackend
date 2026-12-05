@@ -240,6 +240,8 @@ export class WhatsAppBotService {
         return run.pickQuantity(action.arg);
       case 'cart':
         return run.cartAction(action.arg);
+      case 'fulfil':
+        return run.pickFulfillment(action.arg);
       case 'loc':
         return run.pickLocation(action.arg);
       case 'pay':
@@ -545,6 +547,11 @@ class FlowRun {
   }
 
   private async chooseVendor(vendorId: string, vendorName: string): Promise<void> {
+    // A different vendor may not offer pickup: forget any earlier delivery/pickup choice.
+    const { fulfillmentType: _f, pickupInstructions: _p, ...rest } = this.ctx;
+    void _f;
+    void _p;
+    this.session.context = rest;
     await this.go('browsing_menu', { vendorId, vendorName, menuPage: 0, cart: [] });
     await this.renderMenu();
   }
@@ -782,6 +789,59 @@ class FlowRun {
   }
 
   private async beginCheckout(): Promise<void> {
+    const { campusId, vendorId } = this.ctx;
+    if (campusId === undefined || vendorId === undefined) return this.startOrder();
+
+    // Vendors that offer pickup let the customer choose; everyone else goes straight to delivery.
+    const pickup = await this.deps.reads.findVendorPickup(vendorId);
+    if (pickup.pickupEnabled) {
+      await this.go('choosing_fulfillment', {
+        ...(pickup.pickupInstructions === null
+          ? {}
+          : { pickupInstructions: pickup.pickupInstructions })
+      });
+      return this.renderFulfillment();
+    }
+    return this.beginDeliveryCheckout();
+  }
+
+  private async renderFulfillment(): Promise<void> {
+    await this.send(
+      buttons(`How do you want your order from *${this.ctx.vendorName ?? 'the vendor'}*?`, [
+        { id: 'fulfil:delivery', title: 'Delivery' },
+        { id: 'fulfil:pickup', title: 'Pickup (no delivery fee)' },
+        { id: 'cancel', title: 'Cancel' }
+      ])
+    );
+  }
+
+  async pickFulfillment(arg: string | undefined): Promise<void> {
+    if (!this.expectState('choosing_fulfillment')) return this.rerender();
+    if (arg === 'delivery') {
+      await this.go('choosing_location', { fulfillmentType: 'delivery', locationPage: 0 });
+      return this.beginDeliveryCheckout();
+    }
+    if (arg === 'pickup') {
+      // Pickup needs no place: drop any earlier delivery location/room and price it.
+      const {
+        locationId: _l,
+        locationName: _n,
+        locationType: _t,
+        roomNumber: _r,
+        ...rest
+      } = this.ctx;
+      void _l;
+      void _n;
+      void _t;
+      void _r;
+      this.session.context = rest;
+      await this.go('confirming', { fulfillmentType: 'pickup' });
+      return this.renderSummary();
+    }
+    return this.rerender();
+  }
+
+  private async beginDeliveryCheckout(): Promise<void> {
     const campusId = this.ctx.campusId;
     if (campusId === undefined) return this.startOrder();
 
@@ -884,12 +944,13 @@ class FlowRun {
 
   private buildOrder(paymentMethod: 'paystack' | 'wallet'): OrderInput | undefined {
     const { campusId, vendorId, serviceDate, slotId, locationId, roomNumber } = this.ctx;
+    const pickup = this.ctx.fulfillmentType === 'pickup';
     if (
       campusId === undefined ||
       vendorId === undefined ||
       serviceDate === undefined ||
       slotId === undefined ||
-      locationId === undefined ||
+      (!pickup && locationId === undefined) ||
       this.cartLines.length === 0
     ) {
       return undefined;
@@ -899,9 +960,14 @@ class FlowRun {
       vendorId,
       serviceDate,
       deliverySlotId: slotId,
-      locationId,
       paymentMethod,
-      ...(roomNumber === undefined ? {} : { roomNumber }),
+      // Pickup orders carry no delivery location or room; the backend prices them with no delivery fee.
+      ...(pickup
+        ? { fulfillmentType: 'pickup' as const }
+        : {
+            ...(locationId === undefined ? {} : { locationId }),
+            ...(roomNumber === undefined ? {} : { roomNumber })
+          }),
       items: this.cartLines.map((line) => ({
         menuItemId: line.menuItemId,
         quantity: line.quantity,
@@ -935,10 +1001,13 @@ class FlowRun {
     }
     const canUseWallet = walletQuote !== undefined && balance >= walletQuote.totalKobo;
 
-    const place = `${this.ctx.locationName ?? ''}${this.ctx.roomNumber === undefined ? '' : `, room ${this.ctx.roomNumber}`}`;
+    const pickup = this.ctx.fulfillmentType === 'pickup';
+    const place = pickup
+      ? `Pickup from ${this.ctx.vendorName ?? 'the vendor'}${this.ctx.pickupInstructions === undefined ? '' : ` — ${this.ctx.pickupInstructions}`}`
+      : `${this.ctx.locationName ?? ''}${this.ctx.roomNumber === undefined ? '' : `, room ${this.ctx.roomNumber}`}`;
     const fees = [
       `Food: ${formatNaira(cardQuote.foodSubtotalKobo)}`,
-      `Delivery: ${formatNaira(cardQuote.deliveryFeeKobo)}`,
+      pickup ? 'Delivery: none (pickup)' : `Delivery: ${formatNaira(cardQuote.deliveryFeeKobo)}`,
       ...(cardQuote.serviceFeeKobo > 0
         ? [`Packaging: ${formatNaira(cardQuote.serviceFeeKobo)}`]
         : []),
@@ -961,7 +1030,7 @@ class FlowRun {
           fees.join('\n'),
           totals,
           '',
-          `📍 ${place}`,
+          `${pickup ? '🏪' : '📍'} ${place}`,
           `🕒 ${this.ctx.slotName ?? ''}`,
           ...(canUseWallet ? [`💰 Wallet balance: ${formatNaira(balance)}`] : [])
         ].join('\n'),
@@ -1009,7 +1078,7 @@ class FlowRun {
             '✅ *Order placed and paid from your wallet.*',
             created.deliveryHandoff === null
               ? ''
-              : `\nHand-off code: *${created.deliveryHandoff.code}*\n${created.deliveryHandoff.instruction}`,
+              : `\n${order.fulfillmentType === 'pickup' ? 'Pickup' : 'Hand-off'} code: *${created.deliveryHandoff.code}*\n${created.deliveryHandoff.instruction}`,
             "\nI'll message you here as your order moves along."
           ].join(''),
           [
@@ -1062,6 +1131,8 @@ class FlowRun {
         return this.renderQuantity();
       case 'cart':
         return this.renderCart();
+      case 'choosing_fulfillment':
+        return this.renderFulfillment();
       case 'choosing_location':
         return this.renderLocations();
       case 'entering_room':

@@ -9,7 +9,8 @@ import type {
   RecentOrder,
   SlotOption,
   SoupOption,
-  VendorOption
+  VendorOption,
+  VendorPickup
 } from './whatsapp.types.js';
 
 export type WhatsAppOrderingReadsContract = {
@@ -23,6 +24,7 @@ export type WhatsAppOrderingReadsContract = {
     vendorId: string
   ): Promise<MenuOption[]>;
   listSoups(vendorId: string): Promise<SoupOption[]>;
+  findVendorPickup(vendorId: string): Promise<VendorPickup>;
   listLocations(campusId: string): Promise<LocationOption[]>;
   findLocation(campusId: string, locationId: string): Promise<LocationOption | undefined>;
   walletBalanceKobo(userId: string): Promise<number>;
@@ -111,6 +113,17 @@ export class WhatsAppOrderingReadsRepository implements WhatsAppOrderingReadsCon
       order by m.name
     `.execute(this.database.db);
     return result.rows;
+  }
+
+  async findVendorPickup(vendorId: string): Promise<VendorPickup> {
+    const result = await sql<VendorPickup>`
+      select
+        pickup_enabled as "pickupEnabled",
+        pickup_instructions as "pickupInstructions"
+      from public.vendors
+      where id = ${vendorId}::uuid
+    `.execute(this.database.db);
+    return result.rows[0] ?? { pickupEnabled: false, pickupInstructions: null };
   }
 
   async listSoups(vendorId: string): Promise<SoupOption[]> {

@@ -54,7 +54,13 @@ const quote = (totalKobo: number, extra: Record<string, unknown> = {}) => ({
 
 type Harness = ReturnType<typeof build>;
 
-function build(options: { defaultLocationId?: string | null; walletKobo?: number } = {}) {
+function build(
+  options: {
+    defaultLocationId?: string | null;
+    walletKobo?: number;
+    pickup?: { pickupEnabled: boolean; pickupInstructions: string | null };
+  } = {}
+) {
   const repository: FakeRepository = fakeRepository();
   const sent: OutboundMessage[] = [];
   const messenger = {
@@ -77,6 +83,9 @@ function build(options: { defaultLocationId?: string | null; walletKobo?: number
     listVendors: vi.fn(async () => [VENDOR]),
     listMenu: vi.fn(async () => [JOLLOF, EBA]),
     listSoups: vi.fn(async () => [{ id: 'soup-1', name: 'Egusi' }]),
+    findVendorPickup: vi.fn(
+      async () => options.pickup ?? { pickupEnabled: false, pickupInstructions: null }
+    ),
     listLocations: vi.fn(async () => [DEPT, HOSTEL]),
     findLocation: vi.fn(async (_campus: string, id: string) =>
       [DEPT, HOSTEL].find((l) => l.id === id)
@@ -378,6 +387,99 @@ describe('WhatsAppBotService', () => {
         expect.objectContaining({ userId: 'user-1', role: 'customer' }),
         expect.objectContaining({ roomNumber: '204B', locationId: HOSTEL.id })
       );
+    });
+
+    describe('pickup', () => {
+      const pickupVendor = { pickupEnabled: true, pickupInstructions: 'Kitchen window, Gate B' };
+
+      async function toCheckout(h: Harness): Promise<void> {
+        await h.tap('order');
+        await h.tap(`item:${JOLLOF.id}`);
+        await h.tap('qty:2');
+        await h.tap('cart:checkout');
+      }
+
+      it('goes straight to delivery when the vendor does not offer pickup', async () => {
+        await toCheckout(h);
+        expect(h.session()?.state).toBe('choosing_location');
+        expect(h.last()).not.toContain('fulfil:');
+      });
+
+      it('asks delivery or pickup when the vendor offers it', async () => {
+        h = build({ pickup: pickupVendor });
+        await toCheckout(h);
+        expect(h.session()?.state).toBe('choosing_fulfillment');
+        expect(h.last()).toContain('fulfil:delivery');
+        expect(h.last()).toContain('fulfil:pickup');
+      });
+
+      it('continues to the delivery places when delivery is chosen', async () => {
+        h = build({ pickup: pickupVendor });
+        await toCheckout(h);
+        await h.tap('fulfil:delivery');
+        expect(h.session()?.state).toBe('choosing_location');
+        await h.tap(`loc:${DEPT.id}`);
+        expect(h.session()?.state).toBe('confirming');
+        expect(h.orders.quoteOrder).toHaveBeenLastCalledWith(
+          expect.anything(),
+          expect.objectContaining({ locationId: DEPT.id })
+        );
+      });
+
+      it('skips the place and room, prices with no delivery fee, and shows the collect point', async () => {
+        h = build({ pickup: pickupVendor });
+        h.orders.quoteOrder.mockResolvedValue(
+          quote(300_000, {
+            fulfillmentType: 'pickup',
+            deliveryFeeKobo: 0,
+            foodSubtotalKobo: 300_000
+          })
+        );
+        await toCheckout(h);
+        await h.tap('fulfil:pickup');
+
+        expect(h.session()?.state).toBe('confirming');
+        expect(h.last()).toContain('Delivery: none (pickup)');
+        expect(h.last()).toContain('Pickup from');
+        expect(h.last()).toContain('Kitchen window, Gate B');
+        const input = (h.orders.quoteOrder.mock.calls as unknown as unknown[][]).at(
+          -1
+        )?.[1] as Record<string, unknown>;
+        expect(input).toMatchObject({ fulfillmentType: 'pickup' });
+        expect(input).not.toHaveProperty('locationId');
+        expect(input).not.toHaveProperty('roomNumber');
+      });
+
+      it('places a pickup order without a location and shows the pickup code on wallet payment', async () => {
+        h = build({ pickup: pickupVendor, walletKobo: 500_000 });
+        h.orders.quoteOrder.mockResolvedValue(
+          quote(300_000, {
+            fulfillmentType: 'pickup',
+            deliveryFeeKobo: 0,
+            foodSubtotalKobo: 300_000
+          })
+        );
+        await toCheckout(h);
+        await h.tap('fulfil:pickup');
+        await h.tap('pay:wallet');
+
+        const input = (h.orders.createOrder.mock.calls as unknown as unknown[][])[0]?.[1] as Record<
+          string,
+          unknown
+        >;
+        expect(input).toMatchObject({ fulfillmentType: 'pickup', paymentMethod: 'wallet' });
+        expect(input).not.toHaveProperty('locationId');
+        expect(h.last()).toContain('Pickup code: *4821*');
+      });
+
+      it('forgets the pickup choice when the customer starts a new order', async () => {
+        h = build({ pickup: pickupVendor });
+        await toCheckout(h);
+        await h.tap('fulfil:pickup');
+        await h.tap('cancel');
+        await h.tap('order');
+        expect(h.session()?.context.fulfillmentType).toBeUndefined();
+      });
     });
 
     it('shows a priced summary with fees, and only offers the wallet when it covers the order', async () => {
