@@ -181,7 +181,8 @@ describe('WhatsAppBotService', () => {
 
       expect(h.links.issueCode).toHaveBeenCalledWith(WA_ID);
       expect(h.last()).toContain('ABCD-2345');
-      expect(h.last()).toContain('Settings → WhatsApp');
+      expect(h.last()).toContain('https://user.mealdirectly.com/#/whatsapp');
+      expect(h.last()).toContain('Profile → Order on WhatsApp');
       expect(h.reads.findCustomer).not.toHaveBeenCalled();
     });
 

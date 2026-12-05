@@ -194,8 +194,8 @@ export class WhatsAppBotService {
           'Welcome to MealDirect! 🍽️',
           '',
           'To order here, link this WhatsApp to your MealDirect account:',
-          `1. Open the MealDirect app: ${this.env.get('APP_URL_CUSTOMER')}`,
-          '2. Go to Settings → WhatsApp',
+          `1. Open this link and sign in: ${this.env.get('APP_URL_CUSTOMER')}/#/whatsapp`,
+          '2. (Or in the app: Profile → Order on WhatsApp)',
           `3. Enter this code: *${code}*`,
           '',
           `The code works for ${String(ttlMinutes)} minutes. Message me again for a fresh one.`

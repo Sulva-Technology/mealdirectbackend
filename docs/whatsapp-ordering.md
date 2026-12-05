@@ -8,7 +8,7 @@ messages are sent until it is configured.
 
 1. **Link.** An unknown number that messages the bot gets a one-time code (8 characters, valid 10
    minutes, only its SHA-256 hash is stored). The customer enters it in the app under
-   _Settings → WhatsApp_ (`POST /v1/whatsapp/link`). The number is now tied to their account.
+   _Profile → Order on WhatsApp_ (`#/whatsapp` in the customer app, `POST /v1/whatsapp/link`). The number is now tied to their account.
 2. **Order.** The linked customer chats: slot → vendor → menu (with soup and quantity) → cart →
    delivery place (room number for hostels) → priced summary → pay.
 3. **Pay.** _Card_ creates a pending order and replies with the Paystack checkout link.
@@ -88,9 +88,8 @@ in Meta Business Manager before setting the variable.
 
 ## Frontend work required
 
-The customer app needs a **Settings → WhatsApp** screen: show link status, a field for the code
-(`POST /v1/whatsapp/link`) and an unlink action (`DELETE /v1/whatsapp/link`). The admin app can
-render `GET /v1/admin/whatsapp/overview`.
+The customer app screen is built (`mealuser`: `src/components/WhatsAppView.tsx`, route `#/whatsapp`,
+entry on the Profile page). The admin app can still render `GET /v1/admin/whatsapp/overview`.
 
 ## Operations
 
