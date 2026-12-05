@@ -77,6 +77,15 @@ export class CatalogVendorDto {
   defaultDeliveryMode!: string;
 
   @ApiProperty({
+    type: Boolean,
+    description: 'The vendor offers customer self-pickup (fulfillmentType pickup on orders).'
+  })
+  pickupEnabled!: boolean;
+
+  @ApiPropertyOptional({ nullable: true, type: String })
+  pickupInstructions!: string | null;
+
+  @ApiProperty({
     isArray: true,
     type: () => CatalogSoupOptionDto,
     description: "The vendor's active soups; rendered as the picker for items requiring a soup."

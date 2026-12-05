@@ -14,6 +14,9 @@ export type CatalogVendor = {
   logoUrl: string | null;
   kitchenLocation: string | null;
   defaultDeliveryMode: DeliveryMode;
+  // The vendor offers customer self-pickup; pickupInstructions says where to collect.
+  pickupEnabled: boolean;
+  pickupInstructions: string | null;
   // Active soups this vendor offers; the client renders these as the picker for any
   // menu item flagged requiresSoup.
   soupOptions: CatalogSoupOption[];

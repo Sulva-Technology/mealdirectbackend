@@ -30,6 +30,8 @@ export class CatalogRepository implements CatalogRepositoryContract {
           v.logo_url as "logoUrl",
           v.kitchen_location as "kitchenLocation",
           av.default_delivery_mode::text as "defaultDeliveryMode",
+          v.pickup_enabled as "pickupEnabled",
+          v.pickup_instructions as "pickupInstructions",
           coalesce((
             select jsonb_agg(jsonb_build_object('id', so.id::text, 'name', so.name)
                              order by so.display_order, so.name)
@@ -66,6 +68,8 @@ export class CatalogRepository implements CatalogRepositoryContract {
         v.logo_url as "logoUrl",
         v.kitchen_location as "kitchenLocation",
         v.default_delivery_mode::text as "defaultDeliveryMode",
+        v.pickup_enabled as "pickupEnabled",
+        v.pickup_instructions as "pickupInstructions",
         coalesce((
           select jsonb_agg(jsonb_build_object('id', so.id::text, 'name', so.name)
                            order by so.display_order, so.name)
@@ -105,6 +109,8 @@ export class CatalogRepository implements CatalogRepositoryContract {
         v.logo_url as "logoUrl",
         v.kitchen_location as "kitchenLocation",
         v.default_delivery_mode::text as "defaultDeliveryMode",
+        v.pickup_enabled as "pickupEnabled",
+        v.pickup_instructions as "pickupInstructions",
         coalesce((
           select jsonb_agg(jsonb_build_object('id', so.id::text, 'name', so.name)
                            order by so.display_order, so.name)
