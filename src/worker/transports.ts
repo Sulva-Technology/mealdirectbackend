@@ -40,8 +40,8 @@ function createSmtpTransport(env: AppEnvironment): EmailTransport {
     return noopEmailTransport;
   }
 
-  const port = env.SMTP_PORT ?? (env.SMTP_SECURE === true ? 465 : 587);
-  const secure = env.SMTP_SECURE === true;
+  const port = env.SMTP_PORT ?? (env.SMTP_SECURE ? 465 : 587);
+  const secure = env.SMTP_SECURE;
 
   const transporter: Transporter = createTransport({
     host,

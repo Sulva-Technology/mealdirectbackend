@@ -95,7 +95,7 @@ export class PushChannel {
           );
     }
     if (sent === 0)
-      throw new Error(`FCM rejected all ${invalid} active device token(s) as invalid.`);
+      throw new Error(`FCM rejected all ${String(invalid)} active device token(s) as invalid.`);
     return { sent, invalid };
   }
 }
