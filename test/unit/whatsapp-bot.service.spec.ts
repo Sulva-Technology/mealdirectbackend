@@ -472,6 +472,23 @@ describe('WhatsAppBotService', () => {
         expect(h.last()).toContain('Pickup code: *4821*');
       });
 
+      it('includes the pickup code with the card payment link for a pickup order', async () => {
+        h = build({ pickup: pickupVendor });
+        h.orders.quoteOrder.mockResolvedValue(
+          quote(300_000, {
+            fulfillmentType: 'pickup',
+            deliveryFeeKobo: 0,
+            foodSubtotalKobo: 300_000
+          })
+        );
+        await toCheckout(h);
+        await h.tap('fulfil:pickup');
+        await h.tap('pay:card');
+
+        expect(h.last()).toContain('https://checkout.paystack.test/abc');
+        expect(h.last()).toContain('Pickup code: *4821*');
+      });
+
       it('forgets the pickup choice when the customer starts a new order', async () => {
         h = build({ pickup: pickupVendor });
         await toCheckout(h);

@@ -1108,7 +1108,14 @@ class FlowRun {
             'Pay securely with your card or bank here:',
             checkout.authorizationUrl,
             '',
-            "Your food is reserved for about 30 minutes. I'll message you here as soon as payment is confirmed."
+            "Your food is reserved for about 30 minutes. I'll message you here as soon as payment is confirmed.",
+            ...(order.fulfillmentType === 'pickup' && created.deliveryHandoff !== null
+              ? [
+                  '',
+                  `Pickup code: *${created.deliveryHandoff.code}*`,
+                  created.deliveryHandoff.instruction
+                ]
+              : [])
           ].join('\n')
         )
       );
