@@ -44,6 +44,17 @@ export class AuthRoleGrantsRepository {
     };
   }
 
+  /** True when the user has any admin membership row, active or revoked. */
+  async hasAnyAdminMembership(userId: string): Promise<boolean> {
+    const result = await sql<{ found: boolean }>`
+      select exists (
+        select 1 from public.admin_memberships where user_id = ${userId}::uuid
+      ) as "found"
+    `.execute(this.database.db);
+
+    return result.rows[0]?.found === true;
+  }
+
   async findVendorGrantForUser(userId: string): Promise<VendorAuthGrant | undefined> {
     const result = await sql<VendorAuthGrant>`
       select vendor_id::text as "vendorId"
@@ -57,6 +68,19 @@ export class AuthRoleGrantsRepository {
     `.execute(this.database.db);
 
     return result.rows[0];
+  }
+
+  /** The rider record for the account, if it has been onboarded as a rider. */
+  async findRiderIdForUser(userId: string): Promise<string | undefined> {
+    const result = await sql<{ riderId: string }>`
+      select id::text as "riderId"
+      from public.riders
+      where user_id = ${userId}::uuid
+      order by active desc, created_at desc
+      limit 1
+    `.execute(this.database.db);
+
+    return result.rows[0]?.riderId;
   }
 
   /** True when the user manages at least one fleet partner that is not deactivated. */

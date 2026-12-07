@@ -6386,6 +6386,10 @@
             "type": "string",
             "example": "Verification email sent.",
             "description": "Optional message detailing signup status."
+          },
+          "onboardingRequired": {
+            "type": "boolean",
+            "description": "True when an existing account signed up for the rider role and must now complete POST /rider/onboard (campus, name, phone) before the role is active."
           }
         },
         "required": ["user"]

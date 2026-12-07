@@ -300,10 +300,8 @@ export class VendorsService {
       throw conflict('Could not generate a unique vendor handle; try a different display name.');
     }
 
-    await this.auth.setUserAppMetadata(actor.userId, {
-      meal_direct_role: 'vendor',
-      vendor_id: vendor.id
-    });
+    // Add `vendor` to the account's role set; every role it already holds is kept.
+    await this.auth.addRoleToAccount(actor.userId, 'vendor', { vendorId: vendor.id });
 
     return { vendor, tokenRefreshRequired: true };
   }

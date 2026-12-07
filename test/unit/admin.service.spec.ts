@@ -20,7 +20,7 @@ let createInvitationMock: Mock<
 >;
 let addVendorUserMock: ReturnType<typeof vi.fn>;
 let createAdminMembershipMock: ReturnType<typeof vi.fn>;
-let setUserAppMetadataMock: ReturnType<typeof vi.fn>;
+let syncRoleClaimsMock: ReturnType<typeof vi.fn>;
 let getUserDeletionSnapshotMock: ReturnType<typeof vi.fn>;
 let purgeUserMock: ReturnType<typeof vi.fn>;
 let anonymizeUserMock: ReturnType<typeof vi.fn>;
@@ -28,9 +28,15 @@ let deleteAuthUserMock: ReturnType<typeof vi.fn>;
 let banAuthUserMock: ReturnType<typeof vi.fn>;
 let inviteAdminByEmailMock: ReturnType<typeof vi.fn>;
 let findUserIdByEmailMock: ReturnType<typeof vi.fn>;
+let setAdminMembershipActiveMock: ReturnType<typeof vi.fn>;
 let ensureProfileMock: ReturnType<typeof vi.fn>;
 
 function repositoryMock(): AdminRepository {
+  setAdminMembershipActiveMock = vi.fn().mockResolvedValue({
+    id: 'membership-1',
+    userId: '33333333-3333-4333-8333-333333333333',
+    active: false
+  });
   listOrdersMock = vi.fn().mockResolvedValue({ hasMore: false, items: [], limit: 20 });
   return {
     getVendor: vi.fn().mockResolvedValue({
@@ -39,6 +45,7 @@ function repositoryMock(): AdminRepository {
     }),
     addVendorUser: addVendorUserMock,
     createAdminMembership: createAdminMembershipMock,
+    setAdminMembershipActive: setAdminMembershipActiveMock,
     findUserIdByEmail: findUserIdByEmailMock,
     ensureProfile: ensureProfileMock,
     listOrders: listOrdersMock,
@@ -76,7 +83,7 @@ function envMock(): EnvService {
 }
 
 function authMock(): SupabaseAuthService {
-  setUserAppMetadataMock = vi.fn().mockResolvedValue(undefined);
+  syncRoleClaimsMock = vi.fn().mockResolvedValue(undefined);
   deleteAuthUserMock = vi.fn().mockResolvedValue(undefined);
   banAuthUserMock = vi.fn().mockResolvedValue(undefined);
   inviteAdminByEmailMock = vi
@@ -84,7 +91,7 @@ function authMock(): SupabaseAuthService {
     .mockResolvedValue({ userId: '66666666-6666-4666-8666-666666666666' });
   return {
     inviteAdminByEmail: inviteAdminByEmailMock,
-    setUserAppMetadata: setUserAppMetadataMock,
+    syncRoleClaims: syncRoleClaimsMock,
     deleteAuthUser: deleteAuthUserMock,
     banAuthUser: banAuthUserMock
   } as unknown as SupabaseAuthService;
@@ -209,10 +216,9 @@ describe('AdminService', () => {
       { campusId, role: 'campus_admin', userId },
       superAdmin.userId
     );
-    expect(setUserAppMetadataMock).toHaveBeenCalledWith(userId, {
-      campus_id: campusId,
-      meal_direct_role: 'campus_admin'
-    });
+    // The whole role set is recomputed from the grant tables, so a rider or customer who is
+    // also granted campus_admin keeps those roles.
+    expect(syncRoleClaimsMock).toHaveBeenCalledWith(userId);
   });
 
   it('grants an admin role by email to an existing account without inviting', async () => {
@@ -251,10 +257,22 @@ describe('AdminService', () => {
       { role: 'super_admin', userId: invitedId },
       superAdmin.userId
     );
-    expect(setUserAppMetadataMock).toHaveBeenCalledWith(invitedId, {
-      campus_id: null,
-      meal_direct_role: 'super_admin'
-    });
+    expect(syncRoleClaimsMock).toHaveBeenCalledWith(invitedId);
+  });
+
+  it('resyncs the role set when an admin membership is deactivated', async () => {
+    await service.setAdminMembershipActive(superAdmin, 'membership-1', false);
+
+    expect(setAdminMembershipActiveMock).toHaveBeenCalledWith('membership-1', false);
+    expect(syncRoleClaimsMock).toHaveBeenCalledWith('33333333-3333-4333-8333-333333333333');
+  });
+
+  it('still saves a membership change when the role resync fails', async () => {
+    syncRoleClaimsMock.mockRejectedValueOnce(new Error('supabase down'));
+
+    await expect(
+      service.setAdminMembershipActive(superAdmin, 'membership-1', false)
+    ).resolves.toMatchObject({ id: 'membership-1' });
   });
 
   it('requires exactly one of userId or email for admin grants', async () => {
@@ -295,10 +313,7 @@ describe('AdminService', () => {
     });
 
     expect(addVendorUserMock).toHaveBeenCalledWith(vendorId, userId, 'owner');
-    expect(setUserAppMetadataMock).toHaveBeenCalledWith(userId, {
-      meal_direct_role: 'vendor',
-      vendor_id: vendorId
-    });
+    expect(syncRoleClaimsMock).toHaveBeenCalledWith(userId);
   });
 
   it('hard-deletes a pristine user (purge then auth delete)', async () => {

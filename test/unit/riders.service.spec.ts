@@ -224,7 +224,7 @@ function createRepository(): MockRidersRepository {
 
 function createAuth() {
   return {
-    setUserAppMetadata: vi.fn().mockResolvedValue(undefined)
+    addRoleToAccount: vi.fn().mockResolvedValue(undefined)
   };
 }
 
@@ -601,19 +601,29 @@ describe('RidersService', () => {
       phone: '+2348012345678',
       userId
     });
-    expect(auth.setUserAppMetadata).toHaveBeenCalledWith(userId, {
-      meal_direct_role: 'rider',
-      rider_id: profile.id
+    // Adds rider to the account's role set instead of overwriting the single role.
+    expect(auth.addRoleToAccount).toHaveBeenCalledWith(userId, 'rider', { riderId: profile.id });
+  });
+
+  it('lets any signed-in account (e.g. a customer) become a rider', async () => {
+    const input = { campusId: profile.campusId, displayName: 'Ada Rider', phone: '+2348012345678' };
+    vi.mocked(repository.findRiderIdForUser).mockResolvedValueOnce(undefined);
+    vi.mocked(repository.onboardRider).mockResolvedValueOnce(profile);
+
+    await expect(service.onboardRider(customer, input)).resolves.toEqual({
+      rider: profile,
+      tokenRefreshRequired: true
+    });
+    expect(auth.addRoleToAccount).toHaveBeenCalledWith(customer.userId, 'rider', {
+      riderId: profile.id
     });
   });
 
-  it('rejects onboarding for non-riders and already-linked accounts', async () => {
+  it('rejects onboarding for already-linked accounts', async () => {
     const input = { campusId: profile.campusId, displayName: 'Ada Rider', phone: '+2348012345678' };
-
-    await expect(service.onboardRider(customer, input)).rejects.toBeInstanceOf(ForbiddenException);
 
     vi.mocked(repository.findRiderIdForUser).mockResolvedValueOnce(riderId);
     await expect(service.onboardRider(actor, input)).rejects.toBeInstanceOf(ConflictException);
-    expect(auth.setUserAppMetadata).not.toHaveBeenCalled();
+    expect(auth.addRoleToAccount).not.toHaveBeenCalled();
   });
 });

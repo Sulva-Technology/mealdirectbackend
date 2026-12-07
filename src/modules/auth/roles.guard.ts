@@ -9,7 +9,7 @@ import { Reflector } from '@nestjs/core';
 import type { FastifyRequest } from 'fastify';
 
 import { ErrorCodes } from '../../common/errors/error-codes.js';
-import type { ActorRole } from '../../domain/authorization.js';
+import { rolesOf, type ActorRole } from '../../domain/authorization.js';
 import { requiredRolesMetadataKey } from './roles.decorator.js';
 
 @Injectable()
@@ -30,8 +30,15 @@ export class RolesGuard implements CanActivate {
     const request = context.switchToHttp().getRequest<FastifyRequest>();
     const actor = request.actor;
 
-    if (actor !== undefined && requiredRoles.includes(actor.role)) {
-      return true;
+    if (actor !== undefined) {
+      // Any held role satisfies the route. When several match, the order declared on the
+      // route decides which one is the effective role for this request.
+      const held = rolesOf(actor);
+      const matched = requiredRoles.find((role) => held.includes(role));
+      if (matched !== undefined) {
+        request.actor = { ...actor, role: matched };
+        return true;
+      }
     }
 
     throw new ForbiddenException({

@@ -1,4 +1,5 @@
 export * from './authorization.js';
+export * from './role-claims.js';
 export * from './cutoffs.js';
 export * from './money.js';
 export * from './order-status.js';

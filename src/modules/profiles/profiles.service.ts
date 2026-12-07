@@ -1,7 +1,7 @@
 import { BadRequestException, Inject, Injectable, NotFoundException } from '@nestjs/common';
 
 import { ErrorCodes } from '../../common/errors/error-codes.js';
-import type { ActorRole } from '../../domain/authorization.js';
+import { hasRole, type ActorRole } from '../../domain/authorization.js';
 import type { AuthenticatedActor } from '../auth/actor-context.js';
 import { MediaService } from '../storage/media.service.js';
 import { StorageService } from '../storage/storage.service.js';
@@ -79,7 +79,7 @@ export class ProfilesService {
 
     const roles: ActorRole[] = ['customer'];
     if (vendorMemberships.length > 0) pushRole(roles, 'vendor');
-    if (actor.role === 'rider' || riderProfiles.length > 0) pushRole(roles, 'rider');
+    if (hasRole(actor, 'rider') || riderProfiles.length > 0) pushRole(roles, 'rider');
     if (adminMemberships.some((membership) => membership.role === 'campus_admin')) {
       pushRole(roles, 'campus_admin');
     }

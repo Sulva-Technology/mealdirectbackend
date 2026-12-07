@@ -155,10 +155,8 @@ export class RidersService {
     actor: AuthenticatedActor,
     input: OnboardRiderDto
   ): Promise<RiderOnboardResult> {
-    if (actor.role !== 'rider') {
-      throw forbidden('Rider access is required.');
-    }
-
+    // Any signed-in account may become a rider (a customer adds the role). Admin verification
+    // still gates delivery access: the new rider starts pending.
     const alreadyLinked = await this.repository.findRiderIdForUser(actor.userId);
     if (alreadyLinked !== undefined) {
       throw conflict('This account is already linked to a rider.');
@@ -185,10 +183,8 @@ export class RidersService {
       throw error;
     }
 
-    await this.auth.setUserAppMetadata(actor.userId, {
-      meal_direct_role: 'rider',
-      rider_id: rider.id
-    });
+    // Add `rider` to the account's role set; every role it already holds is kept.
+    await this.auth.addRoleToAccount(actor.userId, 'rider', { riderId: rider.id });
 
     return { rider, tokenRefreshRequired: true };
   }
