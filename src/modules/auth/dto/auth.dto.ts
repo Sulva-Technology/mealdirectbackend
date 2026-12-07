@@ -320,4 +320,11 @@ export class AuthTokensResponseDto {
     description: 'Optional message detailing signup status.'
   })
   message?: string;
+
+  @ApiPropertyOptional({
+    type: Boolean,
+    description:
+      'True when an existing account signed up for the rider role and must now complete POST /rider/onboard (campus, name, phone) before the role is active.'
+  })
+  onboardingRequired?: boolean;
 }

@@ -16,6 +16,13 @@ import { createHash } from 'node:crypto';
 import { ErrorCodes } from '../../common/errors/error-codes.js';
 import { EnvService } from '../../config/env.service.js';
 import type { ActorRole } from '../../domain/authorization.js';
+import {
+  addRoleClaim,
+  claimsMatch,
+  deriveRoleClaims,
+  type RoleClaims,
+  type RoleScope
+} from '../../domain/role-claims.js';
 import { WalletsRepository } from '../wallets/wallets.repository.js';
 import { AuthRoleGrantsRepository } from './auth-role-grants.repository.js';
 import type {
@@ -69,11 +76,6 @@ type SupabaseUser = {
   email?: string;
   app_metadata?: Record<string, unknown>;
   user_metadata?: Record<string, unknown>;
-};
-
-type ResolvedGrant = {
-  role: ActorRole;
-  metadata: Record<string, unknown>;
 };
 
 type SupabaseAuthErrorLike = {
@@ -356,6 +358,13 @@ export class SupabaseAuthService {
       });
     }
 
+    // Supabase hides whether an email is registered: for an existing confirmed account it
+    // returns an obfuscated user with no identities and sends NO email. Treating that as a
+    // fresh signup left people waiting for a verification email that never comes.
+    if (Array.isArray(user.identities) && user.identities.length === 0) {
+      return this.signUpOnExistingAccount(email, password, role);
+    }
+
     // Promote the role into app_metadata (authoritative, non-user-editable).
     // Best-effort: if the service_role key is not configured the role still lives
     // in user_metadata, which the JWT verifier honors transitionally.
@@ -397,6 +406,50 @@ export class SupabaseAuthService {
     }
 
     return response;
+  }
+
+  /**
+   * Signup with an email that already has an account. A correct password signs the person in
+   * and, for the self-service roles, lets them add the role (a rider then completes
+   * POST /rider/onboard). A wrong password gets the same generic "already exists" error as
+   * before, so this is not an account-enumeration oracle. `vendor` and the admin roles are
+   * never granted this way.
+   */
+  private async signUpOnExistingAccount(
+    email: string,
+    password: string,
+    role: string
+  ): Promise<AuthTokensResponseDto> {
+    const alreadyExists = new ConflictException({
+      code: ErrorCodes.CONFLICT,
+      message: 'An account with this email already exists.'
+    });
+    if (role !== 'rider' && role !== 'customer') {
+      throw alreadyExists;
+    }
+
+    let authenticated: { session: SupabaseSession; user: SupabaseUser };
+    try {
+      authenticated = await this.authenticate(email, password, role);
+    } catch {
+      throw alreadyExists;
+    }
+
+    const { session, user } = authenticated;
+    const riderId =
+      role === 'rider' ? await this.roleGrants?.findRiderIdForUser(user.id) : undefined;
+
+    return {
+      accessToken: session.access_token,
+      refreshToken: session.refresh_token,
+      expiresIn: session.expires_in,
+      user: { id: user.id, email: user.email ?? email, role },
+      onboardingRequired: role === 'rider' && riderId === undefined,
+      message:
+        role === 'rider' && riderId === undefined
+          ? 'You already have an account. Finish rider onboarding to start delivering.'
+          : 'You already have an account, so we signed you in.'
+    };
   }
 
   async signUpRider(dto: RiderSignUpDto): Promise<AuthTokensResponseDto> {
@@ -499,10 +552,7 @@ export class SupabaseAuthService {
       });
     }
 
-    await this.setUserAppMetadata(user.id, {
-      meal_direct_role: 'vendor',
-      vendor_id: accepted.vendorId
-    });
+    await this.addRoleToAccount(user.id, 'vendor', { vendorId: accepted.vendorId });
 
     const response: AuthTokensResponseDto = {
       user: {
@@ -569,27 +619,39 @@ export class SupabaseAuthService {
     const authenticated = await this.authenticate(email, password, allowedRoles.join(','));
     let session: SupabaseSession = authenticated.session;
     let user: SupabaseUser = authenticated.user;
-    let role = this.resolveUserRole(user);
 
-    if (!allowedRoles.includes(role)) {
-      const grant = await this.resolveGrantForLogin(user, allowedRoles);
-      if (grant === undefined) {
-        // Credentials were valid; the account simply is not permitted on this portal.
-        // Distinct from the pre-auth "Invalid login credentials" above.
-        throw new ForbiddenException({
-          code: ErrorCodes.AUTH_FAILED,
-          message: 'Your account is not permitted to sign in to this portal.'
+    // Roles are DERIVED from the grant tables on every sign-in, never assigned one at a time,
+    // so signing in to one portal can no longer erase the role another portal relies on.
+    const claims = await this.deriveClaims(user);
+    const portalRole = allowedRoles.find((role) =>
+      (claims.meal_direct_roles as string[]).includes(role)
+    ) as ActorRole | undefined;
+    const claimsStale = !claimsMatch((user.app_metadata ?? {}), claims);
+    if (portalRole === undefined) {
+      if (claimsStale) {
+        // Heal stale elevated claims (e.g. a revoked admin) even though this login is refused,
+        // so the next session refresh on another app cannot mint a token with a role the
+        // account no longer holds. Best-effort: the refusal below is what matters.
+        await this.setUserAppMetadata(user.id, claims).catch((error: unknown) => {
+          this.logger.error(
+            `Failed to heal role claims for ${user.id}`,
+            error instanceof Error ? error.stack : String(error)
+          );
         });
       }
+      // Credentials were valid; the account simply is not permitted on this portal.
+      // Distinct from the pre-auth "Invalid login credentials" above.
+      throw new ForbiddenException({
+        code: ErrorCodes.AUTH_FAILED,
+        message: 'Your account is not permitted to sign in to this portal.'
+      });
+    }
 
-      await this.setUserAppMetadata(user.id, grant.metadata);
+    if (!claimsMatch((user.app_metadata ?? {}), claims)) {
+      await this.setUserAppMetadata(user.id, claims);
       const refreshed = await this.refreshSessionAfterMetadataSync(session.refresh_token);
       session = refreshed.session;
       user = refreshed.user;
-      role = this.resolveUserRole(user);
-      if (!allowedRoles.includes(role)) {
-        role = grant.role;
-      }
     }
 
     return {
@@ -599,7 +661,7 @@ export class SupabaseAuthService {
       user: {
         id: user.id,
         email: user.email ?? '',
-        role
+        role: portalRole
       }
     };
   }
@@ -689,137 +751,83 @@ export class SupabaseAuthService {
   }
 
   /**
-   * The consumer-side role the account originally signed up as, read from
-   * user_metadata (which admin/vendor grants never overwrite). Only 'rider' and
-   * 'customer' are self-service; 'vendor' is deliberately omitted so vendor
-   * access always flows through the approval-gated vendor_users grant.
+   * The full, authoritative role set for an account, derived from the grant tables
+   * (admin_memberships, vendor_users, riders). Without a grants repository (unit tests,
+   * partial wiring) it can only preserve what the token already says.
    */
-  private selfServiceBaseRole(user: {
-    user_metadata?: Record<string, unknown>;
-  }): ActorRole | undefined {
-    const userMetadata = (user.user_metadata ?? {}) as MealDirectUserMetadata;
-    const raw = userMetadata.meal_direct_role;
-    if (raw === 'rider' || raw === 'customer') {
-      return raw;
+  private async deriveClaims(user: SupabaseUser): Promise<RoleClaims> {
+    const appMetadata = (user.app_metadata ?? {});
+    if (this.roleGrants === undefined) {
+      return addRoleClaim(appMetadata, 'customer');
     }
-    return undefined;
+    const [admin, vendor, riderId] = await Promise.all([
+      this.roleGrants.findAdminGrantForUser(user.id),
+      this.roleGrants.findVendorGrantForUser(user.id),
+      this.roleGrants.findRiderIdForUser(user.id)
+    ]);
+    // Only needed to tell a revoked admin from a legacy token-only admin.
+    const adminMembershipOnRecord =
+      admin === undefined ? await this.roleGrants.hasAnyAdminMembership(user.id) : true;
+    const userMetadata = (user.user_metadata ?? {}) as MealDirectUserMetadata;
+    return deriveRoleClaims({
+      signupRole: userMetadata.meal_direct_role,
+      existingAppMetadata: appMetadata,
+      adminMembershipOnRecord,
+      ...(admin === undefined
+        ? {}
+        : {
+            admin: {
+              role: admin.role === 'super_admin' ? 'super_admin' : 'campus_admin',
+              campusId: admin.campusId
+            }
+          }),
+      ...(vendor === undefined ? {} : { vendorId: vendor.vendorId }),
+      ...(riderId === undefined ? {} : { riderId })
+    });
   }
 
   /**
-   * Portal-agnostic authoritative role for a user, used to backfill a missing
-   * app_metadata.meal_direct_role (e.g. after a password reset). Order mirrors
-   * the login precedence: an active admin grant, then a vendor grant, then the
-   * self-service base role from user_metadata, else customer. Returns undefined
-   * when the role is already present so we never downgrade an existing role.
+   * Recompute an account's whole role set from the grant tables and store it in app_metadata.
+   * Call after any grant mutation (rider/vendor onboarding, admin grants and revocations).
+   * It only becomes visible in a JWT after the client refreshes its session.
    */
-  private async resolveAuthoritativeMetadata(
-    user: SupabaseUser
-  ): Promise<Record<string, unknown> | undefined> {
-    const appMetadata = (user.app_metadata ?? {}) as MealDirectUserMetadata;
-    const existing = appMetadata.meal_direct_role;
-    if (typeof existing === 'string' && existing.length > 0) {
-      return undefined;
+  async syncRoleClaims(userId: string): Promise<RoleClaims> {
+    const user = await this.loadAdminUser(userId);
+    const claims = await this.deriveClaims(user);
+    if (!claimsMatch((user.app_metadata ?? {}), claims)) {
+      await this.setUserAppMetadata(userId, claims);
     }
-
-    if (this.roleGrants !== undefined) {
-      const adminGrant = await this.roleGrants.findAdminGrantForUser(user.id);
-      if (adminGrant !== undefined) {
-        return {
-          campus_id: adminGrant.role === 'super_admin' ? null : adminGrant.campusId,
-          meal_direct_role: adminGrant.role
-        };
-      }
-
-      const vendorGrant = await this.roleGrants.findVendorGrantForUser(user.id);
-      if (vendorGrant !== undefined) {
-        return {
-          meal_direct_role: 'vendor',
-          vendor_id: vendorGrant.vendorId
-        };
-      }
-    }
-
-    const baseRole = this.selfServiceBaseRole(user);
-    return { meal_direct_role: baseRole ?? 'customer' };
+    return claims;
   }
 
-  private async resolveGrantForLogin(
-    user: SupabaseUser,
-    allowedRoles: string[]
-  ): Promise<ResolvedGrant | undefined> {
-    const userId = user.id;
+  /**
+   * Add one role to an account without disturbing the others. For grant sites that have just
+   * written the grant row themselves and so do not need a full recomputation.
+   */
+  async addRoleToAccount(userId: string, role: ActorRole, scope: RoleScope = {}): Promise<RoleClaims> {
+    const user = await this.loadAdminUser(userId);
+    const claims = addRoleClaim((user.app_metadata ?? {}), role, scope);
+    await this.setUserAppMetadata(userId, claims);
+    return claims;
+  }
 
-    // Self-service base role (rider/customer): the role the account chose at
-    // signup lives in user_metadata and is never overwritten by admin/vendor
-    // grants (those only merge app_metadata). This lets a rider who was later
-    // granted campus_admin still sign in to the rider portal — the base identity
-    // and the admin grant coexist. Vendor is intentionally excluded here so it
-    // stays gated behind the vendor_users grant table below.
-    const baseRole = this.selfServiceBaseRole(user);
-    if (baseRole !== undefined && allowedRoles.includes(baseRole)) {
-      return {
-        metadata: { meal_direct_role: baseRole },
-        role: baseRole
-      };
+  private async loadAdminUser(userId: string): Promise<SupabaseUser> {
+    const admin = this.getAdminClient();
+    if (admin === undefined) {
+      throw new BadRequestException({
+        code: ErrorCodes.AUTH_FAILED,
+        message:
+          'Server is not configured to update user roles (SUPABASE_SERVICE_ROLE_KEY missing).'
+      });
     }
-
-    if (this.roleGrants === undefined) {
-      return undefined;
+    const { data, error } = await admin.auth.admin.getUserById(userId);
+    if (error || !data.user) {
+      throw new BadRequestException({
+        code: ErrorCodes.AUTH_FAILED,
+        message: error?.message ?? 'User was not found.'
+      });
     }
-
-    if (allowedRoles.includes('super_admin') || allowedRoles.includes('campus_admin')) {
-      const grant = await this.roleGrants.findAdminGrantForUser(userId);
-      if (grant !== undefined) {
-        if (grant.role === 'super_admin' && allowedRoles.includes('super_admin')) {
-          return {
-            metadata: {
-              campus_id: null,
-              meal_direct_role: 'super_admin'
-            },
-            role: 'super_admin'
-          };
-        }
-        if (allowedRoles.includes('campus_admin')) {
-          return {
-            metadata: {
-              campus_id: grant.campusId,
-              meal_direct_role: 'campus_admin'
-            },
-            role: 'campus_admin'
-          };
-        }
-      }
-    }
-
-    if (allowedRoles.includes('vendor')) {
-      const grant = await this.roleGrants.findVendorGrantForUser(userId);
-      if (grant !== undefined) {
-        return {
-          metadata: {
-            meal_direct_role: 'vendor',
-            vendor_id: grant.vendorId
-          },
-          role: 'vendor'
-        };
-      }
-    }
-
-    // Universal base identity: every account is a customer (the /me roles array
-    // always includes 'customer'). The customer portal must therefore accept any
-    // valid credential, even when an admin/vendor grant has overwritten
-    // app_metadata.meal_direct_role and the account predates the user_metadata
-    // base-role tag (seeded/legacy users signed up before signUp stored it).
-    // Without this, granting admin to such a customer strands them: the erased
-    // default role no longer resolves to 'customer' and there is no grant-table
-    // fallback for the customer portal.
-    if (allowedRoles.includes('customer')) {
-      return {
-        metadata: { meal_direct_role: 'customer' },
-        role: 'customer'
-      };
-    }
-
-    return undefined;
+    return data.user;
   }
 
   private async refreshSessionAfterMetadataSync(
@@ -966,9 +974,9 @@ export class SupabaseAuthService {
     // Best-effort: the password is already changed; a backfill failure must not
     // fail the reset.
     try {
-      const metadata = await this.resolveAuthoritativeMetadata(data.user);
-      if (metadata !== undefined) {
-        await this.setUserAppMetadata(data.user.id, metadata);
+      const claims = await this.deriveClaims(data.user);
+      if (!claimsMatch((data.user.app_metadata ?? {}), claims)) {
+        await this.setUserAppMetadata(data.user.id, claims);
       }
     } catch (error) {
       this.logger.error(

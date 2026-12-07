@@ -229,6 +229,75 @@ describe('rider API', () => {
     expect(response.statusCode).toBe(403);
   });
 
+  it('lets a plain customer reach rider onboarding but no other rider route', async () => {
+    const token = await signToken('customer');
+    const onboardSpy = vi
+      .spyOn(service, 'onboardRider')
+      .mockResolvedValue({ rider: profile, tokenRefreshRequired: true });
+
+    const onboarded = await app.inject({
+      method: 'POST',
+      url: '/v1/rider/onboard',
+      headers: { authorization: `Bearer ${token}` },
+      payload: { campusId: profile.campusId, displayName: 'Ada Rider', phone: '+2348012345678' }
+    });
+    expect(onboarded.statusCode).toBe(201);
+    expect(onboardSpy).toHaveBeenCalledTimes(1);
+
+    for (const url of ['/v1/rider/profile', '/v1/rider/assignments', '/v1/rider/earnings']) {
+      const response = await app.inject({
+        method: 'GET',
+        url,
+        headers: { authorization: `Bearer ${token}` }
+      });
+      expect(response.statusCode).toBe(403);
+    }
+  });
+
+  it('requires a JWT even for rider onboarding', async () => {
+    const response = await app.inject({
+      method: 'POST',
+      url: '/v1/rider/onboard',
+      payload: { campusId: profile.campusId, displayName: 'Ada Rider', phone: '+2348012345678' }
+    });
+    expect(response.statusCode).toBe(401);
+  });
+
+  it('lets one account use rider routes and customer routes with the same token', async () => {
+    const token = await new SignJWT({
+      email: 'both@example.com',
+      app_metadata: {
+        meal_direct_roles: ['rider', 'customer'],
+        meal_direct_role: 'rider',
+        rider_id: riderId
+      }
+    })
+      .setProtectedHeader({ alg: 'HS256', typ: 'JWT' })
+      .setSubject(userId)
+      .setIssuer('http://127.0.0.1:54321/auth/v1')
+      .setAudience('authenticated')
+      .setIssuedAt()
+      .setExpirationTime('15m')
+      .sign(secret);
+    vi.spyOn(service, 'getProfile').mockResolvedValue(profile);
+
+    const riderRoute = await app.inject({
+      method: 'GET',
+      url: '/v1/rider/profile',
+      headers: { authorization: `Bearer ${token}` }
+    });
+    expect(riderRoute.statusCode).toBe(200);
+
+    // A customer-gated route is satisfied by the same token (role is held, not assigned).
+    const customerRoute = await app.inject({
+      method: 'GET',
+      url: '/v1/wallet',
+      headers: { authorization: `Bearer ${token}` }
+    });
+    expect(customerRoute.statusCode).not.toBe(403);
+    expect(customerRoute.statusCode).not.toBe(401);
+  });
+
   it('validates rider query, params, and payloads before invoking services', async () => {
     const token = await signToken('rider');
 

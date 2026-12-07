@@ -1,7 +1,7 @@
 # Multi-Role Accounts — Design
 
 **Date:** 2026-08-14
-**Status:** Approved, ready for planning
+**Status:** Implemented in the backend (see _Implementation notes_ at the end). Portal frontends still read a single role.
 
 ## Problem
 
@@ -172,3 +172,29 @@ change.
 - Whether grant-mutating admin endpoints recompute claims synchronously or leave it to next login.
   Preference: recompute synchronously where the grant write already has the user id to hand, since
   the cost is one `setUserAppMetadata` call.
+
+
+## Implementation notes
+
+Built as designed, with these deliberate differences:
+
+- **Pure derivation** lives in `src/domain/role-claims.ts` (`deriveRoleClaims`, `addRoleClaim`,
+  `claimsMatch`); `SupabaseAuthService` only does the lookups and writes.
+- **`POST /vendor/onboard` stays gated** to accounts that already hold `vendor` (signup or invite).
+  Opening it to every account would let any customer create a vendor, which contradicts
+  "vendor is never self-granted". Only `POST /rider/onboard` was opened.
+- **Legacy token-only admins are preserved.** An account with no `admin_memberships` row at all
+  (for example the bootstrap super admin) keeps its admin claim. An account whose memberships
+  are all inactive was revoked and loses it.
+- **A not-yet-onboarded vendor keeps `vendor`** (signup/invite writes the role before the
+  `vendor_users` row exists) until a `vendor_id` is linked; after that the grant table decides.
+- **Refused logins heal stale claims.** If a sign-in is refused, any stale elevated claim is still
+  rewritten so a revoked admin cannot mint admin tokens by refreshing another app's session.
+- **Claim writes are skipped when nothing changed** (`claimsMatch`), so plain customers cost no
+  extra Supabase calls.
+- **Grant mutation points** (`rider/vendor onboarding`, admin grants, vendor invite acceptance,
+  admin membership activate/deactivate) use `addRoleToAccount` / `syncRoleClaims`, never a
+  single-role overwrite.
+- **Signup on an existing email** returns a session (and `onboardingRequired` for riders) only
+  for a correct password and only for `rider`/`customer`. Everything else gets the same generic
+  409 as before.

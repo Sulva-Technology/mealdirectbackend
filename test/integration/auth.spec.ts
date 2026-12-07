@@ -99,6 +99,7 @@ describe('Supabase JWT authentication', () => {
         userId: subject,
         email: 'student@example.com',
         role: 'campus_admin',
+        roles: ['campus_admin'],
         campusId: 'campus-a'
       }
     });
