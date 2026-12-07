@@ -6,17 +6,33 @@ messages are sent until it is configured.
 
 ## How it works
 
-1. **Link.** An unknown number that messages the bot gets a one-time code (8 characters, valid 10
-   minutes, only its SHA-256 hash is stored). The customer enters it in the app under
-   _Profile → Order on WhatsApp_ (`#/whatsapp` in the customer app, `POST /v1/whatsapp/link`). The number is now tied to their account.
+1. **Sign up / link.** An unknown number that messages the bot gets a one-tap link
+   (`<APP_URL_CUSTOMER>/#/whatsapp?code=ABCD2345`) plus the code itself (8 characters, valid
+   `WHATSAPP_LINK_CODE_TTL_SECONDS`, default 30 minutes; only its SHA-256 hash is stored). A new
+   customer opens the link, creates an account and finishes onboarding, and the app links the number
+   automatically (the code is kept in local storage across sign-up). An existing customer is linked
+   the moment they sign in. The code can still be typed under _Profile → Order on WhatsApp_
+   (`POST /v1/whatsapp/link`).
 2. **Order.** The linked customer chats: slot → vendor → menu (with soup and quantity) → cart →
    delivery place (room number for hostels) → priced summary → pay.
+   Ordering is for today or any day up to 3 days ahead (_Another day_ in the slot list).
 3. **Pay.** _Card_ creates a pending order and replies with the Paystack checkout link.
-   _Wallet_ (offered only when the balance covers the order) creates the order already paid.
-4. **Track.** Order updates (accepted, ready, out for delivery, delivered, ...) are mirrored from the
+   _Wallet_ (offered only when the balance covers the order) creates the order already paid. When
+   it does not, the summary shows a _Top up wallet_ button (preset amounts or a typed amount) that
+   sends a Paystack link and returns to the order. _More options_ at the summary adds a promo code,
+   switches to door delivery (`pointDelivery`) or cancels.
+4. **Track.** _My orders_ lists the latest orders; tapping one shows its status, the rider
+   hand-off code while out for delivery, and _Pay now_ (a fresh Paystack link) while unpaid.
+   Order updates (accepted, ready, out for delivery, delivered, ...) are also mirrored from the
    customer's in-app notifications to WhatsApp.
+5. **Support.** _Report a problem_ picks an order and a category, takes a description (10 to 2000
+   characters) and opens an escalation (`EscalationsService.openEscalation`), the same queue the
+   app feeds. The bot also shows `WHATSAPP_SUPPORT_EMAIL`.
+6. **Account.** _My account_ changes the name and the default delivery spot. Photos, voice notes and
+   locations get a polite reply with a Menu button.
 
-Typed commands work at any point: `hi`, `order`, `orders`, `help`, `cancel`, `stop`.
+Typed commands work at any point: `hi`, `order`, `orders`, `wallet`, `topup`, `account`, `support`,
+`help`, `cancel`, `stop`.
 
 The bot adds no business logic of its own. Pricing, fees, the large-order surcharge, inventory
 reservation, availability and cutoffs all come from the existing `OrdersService`,
@@ -105,6 +121,13 @@ entry on the Profile page). The admin app can still render `GET /v1/admin/whatsa
 
 ## Not in scope yet
 
-Order customisation beyond soup and quantity (spoons, drinks, custom food), promo codes, point
-delivery, scheduling for later days beyond "tomorrow", image/voice messages, and a conversation
-inbox for support staff.
+Order customisation beyond soup and quantity (spoons, drinks, custom food; the customer app does not
+send them either), special-instruction notes, changing campus from the chat, a WhatsApp message when
+a wallet top-up lands, and a conversation inbox for support staff.
+
+## Reaching customers outside the 24-hour window
+
+Wallet top-ups, "your payment failed" and order updates sent after the customer has been quiet for
+24 hours need an approved **utility template** (see Cost model). Create one in Meta Business
+Manager (one text variable), wait for approval, then set `WHATSAPP_ORDER_UPDATE_TEMPLATE`. Meta
+also needs a payment method on the WhatsApp Business Account before it will deliver templates.

@@ -183,9 +183,11 @@ const envSchema = z
     WHATSAPP_ORDER_UPDATE_TEMPLATE: optionalSecret,
     WHATSAPP_TEMPLATE_LANGUAGE: z.string().min(2).default('en'),
     // How long a link code the bot sends stays valid.
-    WHATSAPP_LINK_CODE_TTL_SECONDS: z.coerce.number().int().min(60).max(3600).default(600),
+    WHATSAPP_LINK_CODE_TTL_SECONDS: z.coerce.number().int().min(60).max(3600).default(1800),
     // Idle time after which an unfinished chat order (cart, step) is discarded.
-    WHATSAPP_SESSION_TTL_SECONDS: z.coerce.number().int().min(300).max(86_400).default(3600)
+    WHATSAPP_SESSION_TTL_SECONDS: z.coerce.number().int().min(300).max(86_400).default(3600),
+    // Where customers are pointed for questions the bot cannot answer.
+    WHATSAPP_SUPPORT_EMAIL: z.email().default('support@mealdirect.com')
   })
   .superRefine((env, context) => {
     if ((env.NODE_ENV === 'production' || env.NODE_ENV === 'staging') && !env.DATABASE_SSL) {

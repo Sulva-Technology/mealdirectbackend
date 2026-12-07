@@ -24,6 +24,6 @@ import { WalletsService } from './wallets.service.js';
     WalletsService,
     AdminWalletsService
   ],
-  exports: [WalletsRepository, PlatformSettingsRepository]
+  exports: [WalletsRepository, PlatformSettingsRepository, WalletsService]
 })
 export class WalletsModule {}

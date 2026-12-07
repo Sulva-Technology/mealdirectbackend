@@ -8,6 +8,7 @@ import { EscalationsService } from './escalations.service.js';
 @Module({
   imports: [AuthModule],
   controllers: [CustomerEscalationsController],
-  providers: [EscalationsRepository, EscalationsService]
+  providers: [EscalationsRepository, EscalationsService],
+  exports: [EscalationsService]
 })
 export class EscalationsModule {}

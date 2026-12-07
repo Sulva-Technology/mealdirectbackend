@@ -5,6 +5,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   WhatsAppBotService,
   parseAction,
+  parseNairaAmount,
+  describeServiceDate,
   localDate
 } from '../../src/modules/whatsapp/whatsapp-bot.service.js';
 import type { WhatsAppOrderingReadsContract } from '../../src/modules/whatsapp/whatsapp-ordering-reads.repository.js';
@@ -51,6 +53,20 @@ const quote = (totalKobo: number, extra: Record<string, unknown> = {}) => ({
   ...extra
 });
 
+const ORDER_DETAIL = {
+  id: 'o1',
+  orderNumber: 'MD-100',
+  orderStatus: 'out_for_delivery',
+  vendorDisplayName: 'Mama Put',
+  items: [{ quantity: 2, itemName: 'Jollof Rice', soupName: null }],
+  totalKobo: 315_000,
+  locationName: 'Science Block',
+  roomNumber: null,
+  deliverySlotName: 'Lunch',
+  deliveryCode: '9911',
+  deliveryHandoff: null
+};
+
 type Harness = ReturnType<typeof build>;
 
 function build(options: { defaultLocationId?: string | null; walletKobo?: number } = {}) {
@@ -89,7 +105,8 @@ function build(options: { defaultLocationId?: string | null; walletKobo?: number
     createOrder: vi.fn(async () => ({
       orderId: 'order-1',
       deliveryHandoff: { code: '4821', instruction: 'Show this to the rider.' }
-    }))
+    })),
+    getCustomerOrder: vi.fn(async () => ORDER_DETAIL as never)
   };
   const payments = {
     initializePaystack: vi.fn(async () => ({
@@ -99,6 +116,22 @@ function build(options: { defaultLocationId?: string | null; walletKobo?: number
       reference: 'ref-1'
     }))
   };
+  const wallets = {
+    getWallet: vi.fn(async () => ({ balanceKobo: options.walletKobo ?? 0, minTopupKobo: 10_000 })),
+    initializeTopup: vi.fn(async (_actor: unknown, amountKobo: number) => ({
+      reference: 'topup-1',
+      authorizationUrl: 'https://checkout.paystack.test/topup',
+      accessCode: 'ac',
+      amountKobo,
+      feeKobo: 0,
+      chargeKobo: amountKobo
+    }))
+  };
+  const escalations = { openEscalation: vi.fn(async () => ({ id: 'esc-1' })) };
+  const profiles = {
+    updateProfile: vi.fn(async () => ({})),
+    setDefaultLocation: vi.fn(async () => ({}))
+  };
   const bot = new WhatsAppBotService(
     repository,
     reads,
@@ -106,7 +139,10 @@ function build(options: { defaultLocationId?: string | null; walletKobo?: number
     messenger as never,
     orders,
     payments,
-    fakeEnv()
+    fakeEnv(),
+    wallets as never,
+    escalations as never,
+    profiles as never
   );
 
   let counter = 0;
@@ -118,6 +154,9 @@ function build(options: { defaultLocationId?: string | null; walletKobo?: number
     links,
     orders,
     payments,
+    wallets,
+    escalations,
+    profiles,
     messenger,
     sent,
     say: (body: string) => bot.handle(inboundText(id(), body)),
@@ -214,7 +253,7 @@ describe('WhatsAppBotService', () => {
         text: null
       });
       expect(outcome).toBe('ok');
-      expect(h.last()).toContain('text and button taps');
+      expect(h.last()).toContain('typed messages and button taps');
     });
 
     it('refuses inactive accounts', async () => {
@@ -528,5 +567,175 @@ describe('WhatsAppBotService', () => {
       expect(spoken).not.toContain('relation');
       expect(spoken).toContain('Something went wrong');
     });
+  });
+});
+
+describe('parseNairaAmount', () => {
+  it('reads plain, formatted and k amounts as kobo', () => {
+    expect(parseNairaAmount('3000')).toBe(300_000);
+    expect(parseNairaAmount('₦3,000')).toBe(300_000);
+    expect(parseNairaAmount('2.5k')).toBe(250_000);
+    expect(parseNairaAmount('1500 naira')).toBe(150_000);
+  });
+
+  it('rejects anything that is not a positive amount', () => {
+    expect(parseNairaAmount('')).toBeUndefined();
+    expect(parseNairaAmount('0')).toBeUndefined();
+    expect(parseNairaAmount('abc')).toBeUndefined();
+    expect(parseNairaAmount('-5')).toBeUndefined();
+  });
+});
+
+describe('describeServiceDate', () => {
+  it('formats the campus calendar day', () => {
+    expect(describeServiceDate('2026-12-09')).toContain('9');
+  });
+});
+
+describe('WhatsApp bot extras', () => {
+  let h: Harness;
+  beforeEach(() => {
+    h = build({ walletKobo: 0 });
+  });
+
+  it('shows the wallet balance with a top-up button', async () => {
+    await h.say('wallet');
+    expect(h.last()).toContain('Wallet balance');
+    expect(h.last()).toContain('topup|Top up wallet');
+  });
+
+  it('sends a top-up link for a preset amount', async () => {
+    await h.tap('topup:200000');
+    expect(h.wallets.initializeTopup).toHaveBeenCalledWith(expect.anything(), 200_000);
+    expect(h.last()).toContain('https://checkout.paystack.test/topup');
+  });
+
+  it('takes a typed top-up amount', async () => {
+    await h.tap('topup:other');
+    await h.say('₦3,000');
+    expect(h.wallets.initializeTopup).toHaveBeenCalledWith(expect.anything(), 300_000);
+  });
+
+  it('asks again for an amount it cannot read', async () => {
+    await h.tap('topup:other');
+    await h.say('lots');
+    expect(h.wallets.initializeTopup).not.toHaveBeenCalled();
+    expect(h.last()).toContain('amount in naira');
+  });
+
+  it('offers a top-up at the summary when the wallet is too low, and returns to the order', async () => {
+    await toSummary(h);
+    expect(h.last()).toContain('topup|Top up wallet');
+    expect(h.last()).not.toContain('pay:wallet');
+    await h.tap('topup:100000');
+    expect(h.last()).toContain('resume|Back to my order');
+    await h.tap('resume');
+    expect(h.last()).toContain('pay:card');
+  });
+
+  it('applies a promo code that gives a discount', async () => {
+    await toSummary(h);
+    h.orders.quoteOrder.mockResolvedValue(quote(300_000, { discountKobo: 15_000 }));
+    await h.tap('opts');
+    expect(h.last()).toContain('promo:add');
+    await h.tap('promo:add');
+    await h.say('save10');
+    expect(h.orders.quoteOrder).toHaveBeenLastCalledWith(
+      expect.anything(),
+      expect.objectContaining({ promotionCode: 'SAVE10' })
+    );
+    expect(h.session()?.context.promoCode).toBe('SAVE10');
+    expect(h.last()).toContain('Promo SAVE10');
+  });
+
+  it('drops a promo code that the quote rejects', async () => {
+    await toSummary(h);
+    h.orders.quoteOrder.mockRejectedValueOnce(new BadRequestException('Promo code has expired.'));
+    await h.tap('promo:add');
+    await h.say('OLDCODE');
+    expect(h.session()?.context.promoCode).toBeUndefined();
+    expect(h.sent.some((m) => describeOutbound(m).includes('Promo code has expired.'))).toBe(true);
+  });
+
+  it('toggles door delivery and sends pointDelivery on the order', async () => {
+    await toSummary(h);
+    await h.tap('door:on');
+    await h.tap('pay:card');
+    expect(h.orders.createOrder).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({ pointDelivery: true }),
+      expect.any(String)
+    );
+  });
+
+  it('shows one order with a Pay now button while unpaid and sends a fresh link', async () => {
+    h.orders.getCustomerOrder.mockResolvedValueOnce({
+      ...ORDER_DETAIL,
+      orderStatus: 'pending_payment'
+    } as never);
+    await h.tap('view:o1');
+    expect(h.last()).toContain('payorder:o1|Pay now');
+    await h.tap('payorder:o1');
+    expect(h.payments.initializePaystack).toHaveBeenCalledWith(expect.anything(), 'o1');
+    expect(h.last()).toContain('https://checkout.paystack.test/abc');
+  });
+
+  it('shows the delivery code while an order is on the way', async () => {
+    await h.tap('view:o1');
+    expect(h.last()).toContain('9911');
+  });
+
+  it('files a support report against an order', async () => {
+    await h.tap('support:o1');
+    expect(h.last()).toContain('cat:late');
+    await h.tap('cat:missing');
+    await h.say('short');
+    expect(h.escalations.openEscalation).not.toHaveBeenCalled();
+    await h.say('My jollof rice was missing from the bag.');
+    expect(h.escalations.openEscalation).toHaveBeenCalledWith(expect.anything(), 'o1', {
+      category: 'Missing or wrong item',
+      description: 'My jollof rice was missing from the bag.'
+    });
+    expect(h.last()).toContain('passed your report');
+  });
+
+  it('lets the customer pick which order to report', async () => {
+    h.reads.recentOrders = vi.fn(async () => [
+      {
+        id: 'o1',
+        orderNumber: 'MD-100',
+        status: 'paid',
+        totalKobo: 315_000,
+        vendorName: 'Mama Put',
+        createdAt: '2026-12-04'
+      }
+    ]);
+    await h.say('support');
+    expect(h.last()).toContain('support:o1');
+  });
+
+  it('changes the name', async () => {
+    await h.tap('account:name');
+    await h.say('Ada Lovelace Obi');
+    expect(h.profiles.updateProfile).toHaveBeenCalledWith(expect.anything(), {
+      firstName: 'Ada',
+      lastName: 'Lovelace Obi',
+      displayName: 'Ada Lovelace Obi'
+    });
+  });
+
+  it('changes the default delivery spot', async () => {
+    await h.tap('account:spot');
+    expect(h.last()).toContain('dloc:loc-dept');
+    await h.tap('dloc:loc-dept');
+    expect(h.profiles.setDefaultLocation).toHaveBeenCalledWith(expect.anything(), {
+      campusId: 'campus-1',
+      locationId: 'loc-dept'
+    });
+  });
+
+  it('answers a photo with a Menu button', async () => {
+    await h.bot.handle({ ...inboundText('wamid.x', ''), kind: 'unsupported', rawType: 'image' });
+    expect(h.last()).toContain('home|Menu');
   });
 });

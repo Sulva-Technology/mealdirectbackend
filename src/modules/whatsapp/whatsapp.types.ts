@@ -72,7 +72,13 @@ export type ConversationState =
   | 'cart'
   | 'choosing_location'
   | 'entering_room'
-  | 'confirming';
+  | 'confirming'
+  | 'entering_topup'
+  | 'entering_promo'
+  | 'choosing_support_category'
+  | 'describing_issue'
+  | 'entering_name'
+  | 'choosing_default_location';
 
 export type CartLine = {
   menuItemId: string;
@@ -110,6 +116,18 @@ export type SessionContext = {
   locationName?: string;
   locationType?: 'department' | 'hostel';
   roomNumber?: string;
+  // Promo code the customer typed at the summary; the order quote is what validates it.
+  promoCode?: string;
+  // Deliver-to-the-door surcharge opted in at the summary.
+  pointDelivery?: boolean;
+  // Where to drop the customer after a wallet top-up link is sent (usually the summary).
+  topupReturn?: ConversationState;
+  // Support report in progress.
+  supportOrderId?: string;
+  supportOrderNumber?: string;
+  supportCategory?: string;
+  // Page of the "change my delivery spot" list.
+  accountLocationPage?: number;
 };
 
 export type ConversationSession = {

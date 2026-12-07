@@ -23,7 +23,8 @@ export function fakeEnv(overrides: Record<string, unknown> = {}): EnvService {
     WHATSAPP_API_VERSION: 'v21.0',
     WHATSAPP_ORDER_UPDATE_TEMPLATE: undefined,
     WHATSAPP_TEMPLATE_LANGUAGE: 'en',
-    WHATSAPP_LINK_CODE_TTL_SECONDS: 600,
+    WHATSAPP_LINK_CODE_TTL_SECONDS: 1800,
+    WHATSAPP_SUPPORT_EMAIL: 'support@mealdirect.com',
     WHATSAPP_SESSION_TTL_SECONDS: 3600,
     APP_URL_CUSTOMER: 'https://user.mealdirectly.com',
     ...overrides
@@ -112,7 +113,7 @@ export function describeOutbound(message: OutboundMessage): string {
     case 'buttons':
       return `${message.body}\n[${message.buttons.map((b) => `${b.id}|${b.title}`).join(', ')}]`;
     case 'list':
-      return `${message.body}\n[${message.sections.flatMap((s) => s.rows.map((r) => `${r.id}|${r.title}`)).join(', ')}]`;
+      return `${message.body}\n[${message.sections.flatMap((s) => s.rows.map((r) => `${r.id}|${r.title}${r.description === undefined ? '' : ` (${r.description})`}`)).join(', ')}]`;
     case 'template':
       return `template:${message.name}:${message.bodyParams.join('|')}`;
   }

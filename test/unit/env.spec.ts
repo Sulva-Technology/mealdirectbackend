@@ -161,7 +161,8 @@ describe('WhatsApp environment validation', () => {
     const env = parseEnvironment(validEnv);
     expect(env.WHATSAPP_ENABLED).toBe(false);
     expect(env.WHATSAPP_ORDER_UPDATE_TEMPLATE).toBeUndefined();
-    expect(env.WHATSAPP_LINK_CODE_TTL_SECONDS).toBe(600);
+    expect(env.WHATSAPP_LINK_CODE_TTL_SECONDS).toBe(1800);
+    expect(env.WHATSAPP_SUPPORT_EMAIL).toBe('support@mealdirect.com');
   });
 
   it('requires all four credentials when enabled, naming each missing one', () => {

@@ -50,7 +50,7 @@ describe('WhatsAppLinkService', () => {
     const { code, ttlMinutes } = await service.issueCode(WA_ID);
 
     expect(code).toMatch(/^[A-Z2-9]{4}-[A-Z2-9]{4}$/);
-    expect(ttlMinutes).toBe(10);
+    expect(ttlMinutes).toBe(30);
     const [waId, storedHash, ttl] = vi.mocked(repository.issueLinkCode).mock.calls[0] as [
       string,
       string,
@@ -58,7 +58,7 @@ describe('WhatsAppLinkService', () => {
     ];
     expect(waId).toBe(WA_ID);
     expect(storedHash).toBe(hashLinkCode(normalizeLinkCode(code)));
-    expect(ttl).toBe(600);
+    expect(ttl).toBe(1800);
   });
 
   it('links on a valid code, confirms on WhatsApp, and returns the masked status', async () => {

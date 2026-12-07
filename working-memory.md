@@ -170,3 +170,9 @@ Meal Direct backend is being built from API foundation into production-hardened 
 - Campaigns and per-customer outbox jobs are committed together. Eligibility requires an active customer, an active default campus, an enabled device token, and both push preferences. The worker checks eligibility again before dispatch.
 - The `mealadmin` dashboard exposes Growth → Push Promotions. The `mealuser` web profile exposes the default-off `promotionalPushEnabled` preference.
 - Apply `20261201000100_push_promotions.sql` before deploying the application changes. Live Firebase delivery requires configured FCM credentials. The customer web type check is blocked by its existing merge conflicts.
+
+## WhatsApp bot: full self-service (no app needed)
+
+- The bot now covers sign-up link (code in the URL; `mealuser` stores it and auto-links after sign-in), wallet balance and top-up, order list and detail with "Pay now", support reports (escalations), promo codes, door delivery, ordering up to 3 days ahead, name and default delivery spot changes, and a polite reply to media.
+- Not built: spoons/drinks/custom food (the app does not send them), special-instruction notes, campus change in chat, wallet-credit confirmation message. Outside-24h messages need an approved template plus a payment method on the WABA.
+- New env: `WHATSAPP_SUPPORT_EMAIL`; `WHATSAPP_LINK_CODE_TTL_SECONDS` default is now 1800.
