@@ -21,7 +21,10 @@ export type OrderAccessTarget = {
 };
 
 /** The set of roles an actor holds. A single-role context is a one-element set. */
-export function rolesOf(actor: { role: ActorRole; roles?: readonly ActorRole[] }): readonly ActorRole[] {
+export function rolesOf(actor: {
+  role: ActorRole;
+  roles?: readonly ActorRole[];
+}): readonly ActorRole[] {
   return actor.roles !== undefined && actor.roles.length > 0 ? actor.roles : [actor.role];
 }
 

@@ -180,7 +180,9 @@ describe('SupabaseJwtService', () => {
       .setExpirationTime('15m')
       .sign(new TextEncoder().encode(hsSecret));
 
-    const actor = await new SupabaseJwtService(makeEnv({ SUPABASE_JWT_SECRET: hsSecret })).verifyToken(token);
+    const actor = await new SupabaseJwtService(
+      makeEnv({ SUPABASE_JWT_SECRET: hsSecret })
+    ).verifyToken(token);
 
     expect(actor.role).toBe('rider');
     expect(actor.roles).toEqual(['rider', 'customer']);
@@ -197,14 +199,18 @@ describe('SupabaseJwtService', () => {
       .setExpirationTime('15m')
       .sign(new TextEncoder().encode(hsSecret));
 
-    const actor = await new SupabaseJwtService(makeEnv({ SUPABASE_JWT_SECRET: hsSecret })).verifyToken(token);
+    const actor = await new SupabaseJwtService(
+      makeEnv({ SUPABASE_JWT_SECRET: hsSecret })
+    ).verifyToken(token);
 
     expect(actor.role).toBe('rider');
     expect(actor.roles).toEqual(['rider']);
   });
 
   it('never takes a role from user_metadata unless the fallback flag is on', async () => {
-    const token = await new SignJWT({ user_metadata: { meal_direct_roles: ['super_admin'], meal_direct_role: 'super_admin' } })
+    const token = await new SignJWT({
+      user_metadata: { meal_direct_roles: ['super_admin'], meal_direct_role: 'super_admin' }
+    })
       .setProtectedHeader({ alg: 'HS256' })
       .setSubject('11111111-1111-4111-8111-111111111111')
       .setIssuer(issuer)
@@ -213,7 +219,9 @@ describe('SupabaseJwtService', () => {
       .setExpirationTime('15m')
       .sign(new TextEncoder().encode(hsSecret));
 
-    const actor = await new SupabaseJwtService(makeEnv({ SUPABASE_JWT_SECRET: hsSecret })).verifyToken(token);
+    const actor = await new SupabaseJwtService(
+      makeEnv({ SUPABASE_JWT_SECRET: hsSecret })
+    ).verifyToken(token);
 
     expect(actor.role).toBe('customer');
     expect(actor.roles).toEqual(['customer']);

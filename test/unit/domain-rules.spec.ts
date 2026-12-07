@@ -281,7 +281,9 @@ describe('multi-role authorization (union over held roles)', () => {
     // It is the order's customer even though its primary role is rider.
     expect(canReadOrder(actor, order)).toBe(true);
     // And as a rider it reads the orders assigned to it.
-    expect(canReadOrder({ ...actor, actorId: 'someone-else', riderId: 'rider-1' }, order)).toBe(true);
+    expect(canReadOrder({ ...actor, actorId: 'someone-else', riderId: 'rider-1' }, order)).toBe(
+      true
+    );
     expect(canReadOrder({ ...actor, actorId: 'someone-else' }, order)).toBe(false);
   });
 

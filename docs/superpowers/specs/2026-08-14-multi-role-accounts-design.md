@@ -173,7 +173,6 @@ change.
   Preference: recompute synchronously where the grant write already has the user id to hand, since
   the cost is one `setUserAppMetadata` call.
 
-
 ## Implementation notes
 
 Built as designed, with these deliberate differences:

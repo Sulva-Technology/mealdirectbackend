@@ -142,7 +142,9 @@ describe('role claims', () => {
 
     it('is false when a role is missing from the stored set', () => {
       const claims = deriveRoleClaims({ riderId });
-      expect(claimsMatch({ meal_direct_roles: ['customer'], meal_direct_role: 'customer' }, claims)).toBe(false);
+      expect(
+        claimsMatch({ meal_direct_roles: ['customer'], meal_direct_role: 'customer' }, claims)
+      ).toBe(false);
     });
 
     it('lets a plain legacy customer skip the write, but upgrades legacy riders once', () => {

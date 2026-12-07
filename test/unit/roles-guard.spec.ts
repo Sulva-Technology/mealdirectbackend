@@ -22,7 +22,11 @@ const base = { userId: 'u1' };
 
 describe('RolesGuard (multi-role)', () => {
   it('lets any held role satisfy the route and sets it as the effective role', () => {
-    const actor: AuthenticatedActor = { ...base, role: 'campus_admin', roles: ['campus_admin', 'rider', 'customer'] };
+    const actor: AuthenticatedActor = {
+      ...base,
+      role: 'campus_admin',
+      roles: ['campus_admin', 'rider', 'customer']
+    };
     const { allowed, request } = run(['rider'], actor);
     expect(allowed).toBe(true);
     expect(request.actor?.role).toBe('rider');
@@ -30,7 +34,11 @@ describe('RolesGuard (multi-role)', () => {
   });
 
   it('uses the order declared on the route when several roles match', () => {
-    const actor: AuthenticatedActor = { ...base, role: 'campus_admin', roles: ['campus_admin', 'super_admin'] };
+    const actor: AuthenticatedActor = {
+      ...base,
+      role: 'campus_admin',
+      roles: ['campus_admin', 'super_admin']
+    };
     expect(run(['super_admin', 'campus_admin'], actor).request.actor?.role).toBe('super_admin');
     expect(run(['campus_admin', 'super_admin'], actor).request.actor?.role).toBe('campus_admin');
   });

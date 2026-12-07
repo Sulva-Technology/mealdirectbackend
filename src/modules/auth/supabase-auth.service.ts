@@ -626,7 +626,7 @@ export class SupabaseAuthService {
     const portalRole = allowedRoles.find((role) =>
       (claims.meal_direct_roles as string[]).includes(role)
     ) as ActorRole | undefined;
-    const claimsStale = !claimsMatch((user.app_metadata ?? {}), claims);
+    const claimsStale = !claimsMatch(user.app_metadata ?? {}, claims);
     if (portalRole === undefined) {
       if (claimsStale) {
         // Heal stale elevated claims (e.g. a revoked admin) even though this login is refused,
@@ -647,7 +647,7 @@ export class SupabaseAuthService {
       });
     }
 
-    if (!claimsMatch((user.app_metadata ?? {}), claims)) {
+    if (!claimsMatch(user.app_metadata ?? {}, claims)) {
       await this.setUserAppMetadata(user.id, claims);
       const refreshed = await this.refreshSessionAfterMetadataSync(session.refresh_token);
       session = refreshed.session;
@@ -756,7 +756,7 @@ export class SupabaseAuthService {
    * partial wiring) it can only preserve what the token already says.
    */
   private async deriveClaims(user: SupabaseUser): Promise<RoleClaims> {
-    const appMetadata = (user.app_metadata ?? {});
+    const appMetadata = user.app_metadata ?? {};
     if (this.roleGrants === undefined) {
       return addRoleClaim(appMetadata, 'customer');
     }
@@ -794,7 +794,7 @@ export class SupabaseAuthService {
   async syncRoleClaims(userId: string): Promise<RoleClaims> {
     const user = await this.loadAdminUser(userId);
     const claims = await this.deriveClaims(user);
-    if (!claimsMatch((user.app_metadata ?? {}), claims)) {
+    if (!claimsMatch(user.app_metadata ?? {}, claims)) {
       await this.setUserAppMetadata(userId, claims);
     }
     return claims;
@@ -804,9 +804,13 @@ export class SupabaseAuthService {
    * Add one role to an account without disturbing the others. For grant sites that have just
    * written the grant row themselves and so do not need a full recomputation.
    */
-  async addRoleToAccount(userId: string, role: ActorRole, scope: RoleScope = {}): Promise<RoleClaims> {
+  async addRoleToAccount(
+    userId: string,
+    role: ActorRole,
+    scope: RoleScope = {}
+  ): Promise<RoleClaims> {
     const user = await this.loadAdminUser(userId);
-    const claims = addRoleClaim((user.app_metadata ?? {}), role, scope);
+    const claims = addRoleClaim(user.app_metadata ?? {}, role, scope);
     await this.setUserAppMetadata(userId, claims);
     return claims;
   }
@@ -975,7 +979,7 @@ export class SupabaseAuthService {
     // fail the reset.
     try {
       const claims = await this.deriveClaims(data.user);
-      if (!claimsMatch((data.user.app_metadata ?? {}), claims)) {
+      if (!claimsMatch(data.user.app_metadata ?? {}, claims)) {
         await this.setUserAppMetadata(data.user.id, claims);
       }
     } catch (error) {

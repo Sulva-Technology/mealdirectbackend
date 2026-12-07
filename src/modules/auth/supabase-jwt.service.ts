@@ -30,7 +30,8 @@ function resolveRoles(
     isActorRole(appMetadata.meal_direct_role ?? appMetadata.role);
   if (hasAppRole) {
     const primary = appMetadata.meal_direct_role ?? appMetadata.role;
-    const role = isActorRole(primary) && claimed.includes(primary) ? primary : (claimed[0] ?? 'customer');
+    const role =
+      isActorRole(primary) && claimed.includes(primary) ? primary : (claimed[0] ?? 'customer');
     return { role, roles: claimed };
   }
   if (allowUserMetadataFallback) {

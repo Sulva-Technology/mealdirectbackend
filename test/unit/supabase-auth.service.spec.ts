@@ -453,11 +453,19 @@ describe('SupabaseAuthService multi-role accounts', () => {
   let grants: AuthRoleGrantsRepository;
   let service: SupabaseAuthService;
 
-  function signInAs(appMetadata: Record<string, unknown>, userMetadata: Record<string, unknown> = {}) {
+  function signInAs(
+    appMetadata: Record<string, unknown>,
+    userMetadata: Record<string, unknown> = {}
+  ) {
     signInWithPasswordMock.mockResolvedValue({
       data: {
         session: { access_token: 'tok', expires_in: 3600, refresh_token: 'refresh-token' },
-        user: { app_metadata: appMetadata, email: 'person@example.com', id: userId, user_metadata: userMetadata }
+        user: {
+          app_metadata: appMetadata,
+          email: 'person@example.com',
+          id: userId,
+          user_metadata: userMetadata
+        }
       },
       error: null
     });
@@ -516,9 +524,9 @@ describe('SupabaseAuthService multi-role accounts', () => {
   it('refuses the rider portal to a plain customer and writes nothing', async () => {
     signInAs({ meal_direct_roles: ['customer'], meal_direct_role: 'customer' });
 
-    await expect(
-      service.signIn('person@example.com', 'Password123!', ['rider'])
-    ).rejects.toThrow('Your account is not permitted to sign in to this portal.');
+    await expect(service.signIn('person@example.com', 'Password123!', ['rider'])).rejects.toThrow(
+      'Your account is not permitted to sign in to this portal.'
+    );
     expect(service.setUserAppMetadata).not.toHaveBeenCalled();
   });
 
