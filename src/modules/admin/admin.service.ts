@@ -4,6 +4,7 @@ import {
   ForbiddenException,
   Inject,
   Injectable,
+  Logger,
   NotFoundException,
   Optional
 } from '@nestjs/common';
@@ -79,6 +80,8 @@ function today(): string {
 
 @Injectable()
 export class AdminService {
+  private readonly logger = new Logger(AdminService.name);
+
   constructor(
     @Inject(AdminRepository) private readonly repository: AdminRepository,
     @Optional() @Inject(EnvService) private readonly env?: EnvService,
@@ -392,10 +395,7 @@ export class AdminService {
       await this.repository.addVendorUser(vendorId, input.userId, input.role),
       'Vendor user was not created.'
     );
-    await this.syncUserAppMetadata(input.userId, {
-      meal_direct_role: 'vendor',
-      vendor_id: vendorId
-    });
+    await this.syncRoleClaims(input.userId);
     return record;
   }
 
@@ -826,19 +826,33 @@ export class AdminService {
       throw error;
     }
     if (record !== undefined) {
-      await this.syncUserAppMetadata(userId, this.adminAppMetadata(grant));
+      await this.syncRoleClaims(userId);
       return { ...record, ...(email === undefined ? {} : { email }), invited };
     }
     return record;
   }
 
-  setAdminMembershipActive(
+  async setAdminMembershipActive(
     actor: AuthenticatedActor,
     id: string,
     active: boolean
   ): Promise<AdminRecord | undefined> {
     this.assertSuperAdmin(actor);
-    return this.repository.setAdminMembershipActive(id, active);
+    const record = await this.repository.setAdminMembershipActive(id, active);
+    // Recompute the account's role set so a deactivated admin stops minting admin tokens, and
+    // a reactivated one gets the role back. Best-effort: the membership change is already saved.
+    const userId = record?.userId;
+    if (typeof userId === 'string' && this.auth !== undefined) {
+      try {
+        await this.auth.syncRoleClaims(userId);
+      } catch (error) {
+        this.logger.error(
+          `Failed to resync role claims for ${userId} after admin membership change`,
+          error instanceof Error ? error.stack : String(error)
+        );
+      }
+    }
+    return record;
   }
 
   getAnalytics(actor: AuthenticatedActor, query: AdminAnalyticsQueryDto): Promise<AdminRecord> {
@@ -896,31 +910,15 @@ export class AdminService {
     return url.toString();
   }
 
-  private adminAppMetadata(input: {
-    role: AdminCreateMembershipDto['role'];
-    campusId?: string;
-  }): Record<string, unknown> {
-    if (input.role === 'super_admin') {
-      return {
-        campus_id: null,
-        meal_direct_role: 'super_admin'
-      };
-    }
-
-    return {
-      campus_id: input.campusId ?? null,
-      meal_direct_role: 'campus_admin'
-    };
-  }
-
-  private async syncUserAppMetadata(
-    userId: string,
-    metadata: Record<string, unknown>
-  ): Promise<void> {
+  /**
+   * Recompute the account's whole role set from the grant tables. The grant row has just been
+   * written, so the derived set includes it and keeps every role the account already held.
+   */
+  private async syncRoleClaims(userId: string): Promise<void> {
     if (this.auth === undefined) {
       throw badRequest('Supabase auth metadata sync is not configured.');
     }
-    await this.auth.setUserAppMetadata(userId, metadata);
+    await this.auth.syncRoleClaims(userId);
   }
 }
 

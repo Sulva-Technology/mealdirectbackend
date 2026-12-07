@@ -14,6 +14,13 @@ export type TokenLookup = {
   removeToken: (token: string, reason?: string) => Promise<void>;
 };
 
+export class NoActiveDeviceTokensError extends Error {
+  constructor() {
+    super('No active device tokens are registered.');
+    this.name = 'NoActiveDeviceTokensError';
+  }
+}
+
 // FCM error codes that mean the token is permanently unusable. Pruning these
 // lets the outbox event complete instead of retrying forever and dead-lettering.
 //
@@ -42,8 +49,12 @@ export class PushChannel {
     private readonly tokens: TokenLookup
   ) {}
 
-  async deliverToUser(userId: string, message: ChannelMessage): Promise<void> {
+  async deliverToUser(
+    userId: string,
+    message: ChannelMessage
+  ): Promise<{ sent: number; invalid: number }> {
     const tokens = await this.tokens.tokensForUser(userId);
+    if (tokens.length === 0) throw new NoActiveDeviceTokensError();
     const results = await Promise.allSettled(
       tokens.map((token) =>
         this.sender.send({
@@ -56,14 +67,20 @@ export class PushChannel {
     );
 
     let transientError: unknown;
+    let sent = 0;
+    let invalid = 0;
     for (const [index, result] of results.entries()) {
-      if (result.status === 'fulfilled') continue;
+      if (result.status === 'fulfilled') {
+        sent += 1;
+        continue;
+      }
       const token = tokens[index];
       if (token === undefined) continue;
       if (isInvalidTokenError(result.reason)) {
         // Permanent: disable the dead token so it stops poisoning future events.
         const code = (result.reason as { code?: unknown }).code;
         await this.tokens.removeToken(token, typeof code === 'string' ? code : 'invalid-token');
+        invalid += 1;
         continue;
       }
       // Transient (network, quota, auth): remember it so the event retries.
@@ -77,5 +94,8 @@ export class PushChannel {
             typeof transientError === 'string' ? transientError : 'push channel transient failure'
           );
     }
+    if (sent === 0)
+      throw new Error(`FCM rejected all ${String(invalid)} active device token(s) as invalid.`);
+    return { sent, invalid };
   }
 }

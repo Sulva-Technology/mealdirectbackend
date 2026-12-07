@@ -162,4 +162,68 @@ describe('SupabaseJwtService', () => {
 
     expect(actor.role).toBe('vendor');
   });
+
+  it('reads the meal_direct_roles set and keeps the primary role', async () => {
+    const token = await new SignJWT({
+      email: 'both@example.com',
+      app_metadata: {
+        meal_direct_roles: ['rider', 'customer'],
+        meal_direct_role: 'rider',
+        rider_id: '33333333-3333-4333-8333-333333333333'
+      }
+    })
+      .setProtectedHeader({ alg: 'HS256' })
+      .setSubject('11111111-1111-4111-8111-111111111111')
+      .setIssuer(issuer)
+      .setAudience(audience)
+      .setIssuedAt()
+      .setExpirationTime('15m')
+      .sign(new TextEncoder().encode(hsSecret));
+
+    const actor = await new SupabaseJwtService(
+      makeEnv({ SUPABASE_JWT_SECRET: hsSecret })
+    ).verifyToken(token);
+
+    expect(actor.role).toBe('rider');
+    expect(actor.roles).toEqual(['rider', 'customer']);
+    expect(actor.riderId).toBe('33333333-3333-4333-8333-333333333333');
+  });
+
+  it('treats a legacy single-role token as a one-role set', async () => {
+    const token = await new SignJWT(claims)
+      .setProtectedHeader({ alg: 'HS256' })
+      .setSubject('11111111-1111-4111-8111-111111111111')
+      .setIssuer(issuer)
+      .setAudience(audience)
+      .setIssuedAt()
+      .setExpirationTime('15m')
+      .sign(new TextEncoder().encode(hsSecret));
+
+    const actor = await new SupabaseJwtService(
+      makeEnv({ SUPABASE_JWT_SECRET: hsSecret })
+    ).verifyToken(token);
+
+    expect(actor.role).toBe('rider');
+    expect(actor.roles).toEqual(['rider']);
+  });
+
+  it('never takes a role from user_metadata unless the fallback flag is on', async () => {
+    const token = await new SignJWT({
+      user_metadata: { meal_direct_roles: ['super_admin'], meal_direct_role: 'super_admin' }
+    })
+      .setProtectedHeader({ alg: 'HS256' })
+      .setSubject('11111111-1111-4111-8111-111111111111')
+      .setIssuer(issuer)
+      .setAudience(audience)
+      .setIssuedAt()
+      .setExpirationTime('15m')
+      .sign(new TextEncoder().encode(hsSecret));
+
+    const actor = await new SupabaseJwtService(
+      makeEnv({ SUPABASE_JWT_SECRET: hsSecret })
+    ).verifyToken(token);
+
+    expect(actor.role).toBe('customer');
+    expect(actor.roles).toEqual(['customer']);
+  });
 });

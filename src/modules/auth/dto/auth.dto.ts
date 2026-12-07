@@ -32,7 +32,7 @@ function MatchesPassword(property: string, options?: ValidationOptions): Propert
       constraints: [property],
       validator: {
         validate(value: unknown, args: ValidationArguments) {
-          return value === (args.object as Record<string, unknown>)[args.constraints[0]];
+          return value === (args.object as Record<string, unknown>)[args.constraints[0] as string];
         }
       }
     });
@@ -134,7 +134,9 @@ export class RiderSignUpDto {
   gender!: 'Male' | 'Female';
 
   @ApiProperty({ type: String, example: 'user@example.com' })
-  @Transform(({ value }) => (typeof value === 'string' ? value.trim().toLowerCase() : value))
+  @Transform(({ value }: { value: unknown }) =>
+    typeof value === 'string' ? value.trim().toLowerCase() : value
+  )
   @IsEmail()
   email!: string;
 
@@ -167,7 +169,9 @@ export class CustomerRegistrationDto {
   lastName!: string;
 
   @ApiProperty({ type: String, example: 'jane@example.com' })
-  @Transform(({ value }) => (typeof value === 'string' ? value.trim().toLowerCase() : value))
+  @Transform(({ value }: { value: unknown }) =>
+    typeof value === 'string' ? value.trim().toLowerCase() : value
+  )
   @IsEmail()
   email!: string;
 
@@ -316,4 +320,11 @@ export class AuthTokensResponseDto {
     description: 'Optional message detailing signup status.'
   })
   message?: string;
+
+  @ApiPropertyOptional({
+    type: Boolean,
+    description:
+      'True when an existing account signed up for the rider role and must now complete POST /rider/onboard (campus, name, phone) before the role is active.'
+  })
+  onboardingRequired?: boolean;
 }

@@ -4,7 +4,11 @@ import type { NestFastifyApplication } from '@nestjs/platform-fastify';
 
 import { createApp } from '../../src/app.factory.js';
 import { DeviceTokensRepository } from '../../src/modules/notifications/device-tokens.repository.js';
-import { PushChannel } from '../../src/notifications/channels/push.channel.js';
+import { EnvService } from '../../src/config/env.service.js';
+import {
+  NoActiveDeviceTokensError,
+  PushChannel
+} from '../../src/notifications/channels/push.channel.js';
 
 const secret = new TextEncoder().encode('test-jwt-secret-at-least-32-characters-long');
 
@@ -119,10 +123,21 @@ describe('device tokens API', () => {
     );
   });
 
+  function configurePush(): void {
+    const env = app.get(EnvService);
+    vi.spyOn(env, 'all', 'get').mockReturnValue({
+      ...env.all,
+      FCM_PROJECT_ID: 'test-project',
+      FCM_CLIENT_EMAIL: 'test@test-project.iam.gserviceaccount.com',
+      FCM_PRIVATE_KEY: 'test-key'
+    });
+  }
+
   it('sends a test push to the authenticated user active tokens', async () => {
     const token = await signCustomerToken();
+    configurePush();
     const push = app.get(PushChannel);
-    const deliverSpy = vi.spyOn(push, 'deliverToUser').mockResolvedValue(undefined);
+    const deliverSpy = vi.spyOn(push, 'deliverToUser').mockResolvedValue({ sent: 1, invalid: 0 });
 
     const response = await app.inject({
       method: 'POST',
@@ -139,5 +154,37 @@ describe('device tokens API', () => {
       body: 'Push notifications are connected.',
       linkPath: '/notifications'
     });
+  });
+
+  it('reports 503 instead of a fake success when FCM credentials are missing', async () => {
+    const token = await signCustomerToken();
+    const push = app.get(PushChannel);
+    const deliverSpy = vi.spyOn(push, 'deliverToUser').mockResolvedValue({ sent: 1, invalid: 0 });
+
+    const response = await app.inject({
+      method: 'POST',
+      url: '/v1/me/device-tokens/test',
+      headers: { authorization: `Bearer ${token}` }
+    });
+
+    expect(response.statusCode).toBe(503);
+    expect(response.json()).toMatchObject({ error: { code: 'PUSH_UNAVAILABLE' } });
+    expect(deliverSpy).not.toHaveBeenCalled();
+  });
+
+  it('reports 409 when the user has no registered device', async () => {
+    const token = await signCustomerToken();
+    configurePush();
+    const push = app.get(PushChannel);
+    vi.spyOn(push, 'deliverToUser').mockRejectedValue(new NoActiveDeviceTokensError());
+
+    const response = await app.inject({
+      method: 'POST',
+      url: '/v1/me/device-tokens/test',
+      headers: { authorization: `Bearer ${token}` }
+    });
+
+    expect(response.statusCode).toBe(409);
+    expect(response.json()).toMatchObject({ error: { code: 'NO_DEVICE_TOKENS' } });
   });
 });

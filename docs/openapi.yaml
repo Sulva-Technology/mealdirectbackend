@@ -402,7 +402,9 @@ paths:
       parameters: []
       responses:
         '200':
-          description: The current user referral code and how many users they referred.
+          description: The current user referral code, how many users they referred, and
+            how those users buy (paying referrals, paid orders, total spent in
+            kobo).
         '401': &a6
           description: Missing, invalid, or expired Supabase JWT.
       security: &a7
@@ -5481,6 +5483,11 @@ components:
           type: string
           example: Verification email sent.
           description: Optional message detailing signup status.
+        onboardingRequired:
+          type: boolean
+          description: True when an existing account signed up for the rider role and must
+            now complete POST /rider/onboard (campus, name, phone) before the
+            role is active.
       required:
         - user
     ConfirmVendorEmailDto:

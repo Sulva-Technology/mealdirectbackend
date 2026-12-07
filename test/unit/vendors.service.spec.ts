@@ -164,7 +164,7 @@ function createRepository(): VendorsRepositoryContract {
 
 function createAuth(): SupabaseAuthService {
   return {
-    setUserAppMetadata: vi.fn().mockResolvedValue(undefined)
+    addRoleToAccount: vi.fn().mockResolvedValue(undefined)
   } as unknown as SupabaseAuthService;
 }
 
@@ -224,10 +224,7 @@ describe('VendorsService', () => {
           autoApprove: false
         })
       );
-      expect(auth.setUserAppMetadata).toHaveBeenCalledWith(userId, {
-        meal_direct_role: 'vendor',
-        vendor_id: vendorId
-      });
+      expect(auth.addRoleToAccount).toHaveBeenCalledWith(userId, 'vendor', { vendorId });
       expect(result).toEqual({ vendor: vendorProfile, tokenRefreshRequired: true });
     });
 
@@ -238,7 +235,7 @@ describe('VendorsService', () => {
         ConflictException
       );
       expect(repository.onboardVendor).not.toHaveBeenCalled();
-      expect(auth.setUserAppMetadata).not.toHaveBeenCalled();
+      expect(auth.addRoleToAccount).not.toHaveBeenCalled();
     });
 
     it('retries with a suffixed slug when the handle collides', async () => {
@@ -265,7 +262,7 @@ describe('VendorsService', () => {
       await expect(service.onboardVendor(onboardActor, input)).rejects.toBeInstanceOf(
         BadRequestException
       );
-      expect(auth.setUserAppMetadata).not.toHaveBeenCalled();
+      expect(auth.addRoleToAccount).not.toHaveBeenCalled();
     });
 
     it('does not mislabel a non-campus foreign key violation as a bad campus', async () => {
@@ -276,7 +273,7 @@ describe('VendorsService', () => {
       vi.mocked(repository.onboardVendor).mockRejectedValue(fkViolation);
 
       await expect(service.onboardVendor(onboardActor, input)).rejects.toBe(fkViolation);
-      expect(auth.setUserAppMetadata).not.toHaveBeenCalled();
+      expect(auth.addRoleToAccount).not.toHaveBeenCalled();
     });
   });
 

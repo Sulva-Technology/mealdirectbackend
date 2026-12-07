@@ -262,3 +262,51 @@ describe('production domain rules', () => {
     });
   });
 });
+
+describe('multi-role authorization (union over held roles)', () => {
+  const order = {
+    customerId: 'cust-1',
+    campusId: 'campus-a',
+    vendorId: 'vendor-1',
+    riderId: 'rider-1'
+  };
+
+  it('lets an account that is both customer and rider read its own orders either way', () => {
+    const actor = {
+      actorId: 'cust-1',
+      role: 'rider' as const,
+      roles: ['rider' as const, 'customer' as const],
+      riderId: 'rider-9'
+    };
+    // It is the order's customer even though its primary role is rider.
+    expect(canReadOrder(actor, order)).toBe(true);
+    // And as a rider it reads the orders assigned to it.
+    expect(canReadOrder({ ...actor, actorId: 'someone-else', riderId: 'rider-1' }, order)).toBe(
+      true
+    );
+    expect(canReadOrder({ ...actor, actorId: 'someone-else' }, order)).toBe(false);
+  });
+
+  it('applies the campus scope only to a held campus_admin role', () => {
+    const base = { actorId: 'u1', role: 'customer' as const, campusId: 'campus-a' };
+    expect(canReadOrder(base, order)).toBe(false);
+    expect(
+      canReadOrder({ ...base, role: 'campus_admin', roles: ['campus_admin', 'customer'] }, order)
+    ).toBe(true);
+    expect(
+      canManageAdmin({ ...base, role: 'campus_admin', roles: ['campus_admin'] }, 'campus-a')
+    ).toBe(true);
+    expect(canManageAdmin(base, 'campus-a')).toBe(false);
+  });
+
+  it('keeps single-role contexts working unchanged', () => {
+    expect(canReadOrder({ actorId: 'x', role: 'super_admin' }, order)).toBe(true);
+    expect(canReadOrder({ actorId: 'cust-1', role: 'customer' }, order)).toBe(true);
+    expect(
+      canAccessVendorSettlement(
+        { actorId: 'v', role: 'vendor', vendorId: 'vendor-1' },
+        { campusId: 'campus-a', vendorId: 'vendor-1' }
+      )
+    ).toBe(true);
+  });
+});

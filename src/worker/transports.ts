@@ -40,8 +40,8 @@ function createSmtpTransport(env: AppEnvironment): EmailTransport {
     return noopEmailTransport;
   }
 
-  const port = env.SMTP_PORT ?? (env.SMTP_SECURE === true ? 465 : 587);
-  const secure = env.SMTP_SECURE === true;
+  const port = env.SMTP_PORT ?? (env.SMTP_SECURE ? 465 : 587);
+  const secure = env.SMTP_SECURE;
 
   const transporter: Transporter = createTransport({
     host,
@@ -128,7 +128,12 @@ export function createPushSender(env: AppEnvironment): PushSender {
             title: input.title,
             body: input.body,
             ...input.data
-          }
+          },
+          // Data-only pushes are normal priority by default and can be held back by the
+          // push service while a phone is idle or on battery saver. These are rider/vendor
+          // alerts, so ask for immediate delivery (and drop them after a day).
+          webpush: { headers: { Urgency: 'high', TTL: '86400' } },
+          android: { priority: 'high', ttl: 86400 * 1000 }
         });
       } catch (error) {
         // Surface the FCM error code/message: without this the failure is invisible

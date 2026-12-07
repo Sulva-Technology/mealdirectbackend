@@ -41,7 +41,7 @@ describe('PushChannel', () => {
         body: 'Ready.',
         linkPath: '/orders/1'
       })
-    ).resolves.toBeUndefined();
+    ).resolves.toEqual({ sent: 1, invalid: 1 });
 
     expect(removeToken).toHaveBeenCalledExactlyOnceWith(
       'bad',

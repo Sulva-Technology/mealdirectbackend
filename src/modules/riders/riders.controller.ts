@@ -86,6 +86,9 @@ import type {
 export class RidersController {
   constructor(@Inject(RidersService) private readonly riders: RidersService) {}
 
+  // Open to any signed-in account: the class-level rider gate would otherwise mean you must
+  // already be a rider to become one. An empty role list disables the class-level gate.
+  @RequireRoles()
   @Post('onboard')
   @ApiCreatedResponse({
     description:

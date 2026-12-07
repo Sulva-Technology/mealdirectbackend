@@ -134,7 +134,12 @@ describe('createEmailTransport', () => {
 
   it('uses SMTP when MAIL_TRANSPORT=smtp', async () => {
     const transport = createEmailTransport(
-      env({ MAIL_TRANSPORT: 'smtp', SMTP_HOST: 'smtp.gmail.com', SMTP_PORT: 587, SMTP_SECURE: false })
+      env({
+        MAIL_TRANSPORT: 'smtp',
+        SMTP_HOST: 'smtp.gmail.com',
+        SMTP_PORT: 587,
+        SMTP_SECURE: false
+      })
     );
     await transport.send({
       from: 'Meal Direct <no-reply@mealdirectly.com>',
@@ -183,7 +188,10 @@ describe('createEmailTransport', () => {
   });
 
   it('Resend throws on send error', async () => {
-    resendEmailsSend.mockResolvedValueOnce({ data: null, error: { message: 'domain not verified' } });
+    resendEmailsSend.mockResolvedValueOnce({
+      data: null,
+      error: { message: 'domain not verified' }
+    });
     const transport = createEmailTransport(env({ RESEND_API_KEY: 're_xxx' }));
     await expect(
       transport.send({ from: 'a@b.c', to: 'd@e.f', subject: 'Hi', text: 'body' })

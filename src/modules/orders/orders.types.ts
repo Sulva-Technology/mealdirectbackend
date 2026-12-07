@@ -154,6 +154,7 @@ export type OrderDetail = OrderSummary & {
 
 export type OrderListFilters = {
   status?: OrderStatus;
+  view?: 'active' | 'archived';
 };
 
 export type OrderPaymentStatus = {

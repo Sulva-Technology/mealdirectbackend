@@ -92,6 +92,15 @@ export class AdminOrderListQueryDto extends AdminCursorQueryDto {
   @IsString()
   @MaxLength(120)
   search?: string;
+
+  @ApiPropertyOptional({
+    enum: ['active', 'archived'],
+    type: String,
+    description: "'active' (default) hides expired orders; 'archived' returns only expired orders."
+  })
+  @IsOptional()
+  @IsIn(['active', 'archived'])
+  view?: 'active' | 'archived';
 }
 
 export class AdminBatchListQueryDto extends AdminCursorQueryDto {

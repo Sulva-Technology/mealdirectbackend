@@ -21,12 +21,13 @@ export class ReferralsService {
 
   async getMyReferral(actor: AuthenticatedActor): Promise<MyReferral> {
     await this.profiles.ensureProfile(actor);
-    const [code, referredCount] = await Promise.all([
+    const [code, referredCount, purchases] = await Promise.all([
       this.repository.ensureReferralCode(actor.userId),
-      this.repository.countReferred(actor.userId)
+      this.repository.countReferred(actor.userId),
+      this.repository.getReferredPurchaseStats(actor.userId)
     ]);
 
-    return { code, referredCount };
+    return { code, referredCount, ...purchases };
   }
 
   async redeem(actor: AuthenticatedActor, code: string): Promise<RedeemReferralResult> {

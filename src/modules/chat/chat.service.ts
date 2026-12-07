@@ -1,3 +1,4 @@
+import { hasRole } from '../../domain/authorization.js';
 import { ConflictException, ForbiddenException, Inject, Injectable } from '@nestjs/common';
 
 import {
@@ -62,7 +63,7 @@ export class ChatService {
     latitude: number,
     longitude: number
   ): Promise<ChatMessage> {
-    if (actor.role !== 'rider') {
+    if (!hasRole(actor, 'rider')) {
       throw forbidden('Only the rider can share a location in the batch chat.');
     }
     await this.assertChatOpen(actor, batchId);

@@ -1,7 +1,13 @@
+export type ReferredPurchaseStats = {
+  payingReferredCount: number;
+  paidOrders: number;
+  totalSpentKobo: number;
+};
+
 export type MyReferral = {
   code: string;
   referredCount: number;
-};
+} & ReferredPurchaseStats;
 
 export type RedeemReferralResult = {
   referrerId: string;
@@ -41,6 +47,7 @@ export type ReferralAnalytics = {
 export type ReferralsRepositoryContract = {
   ensureReferralCode: (userId: string) => Promise<string>;
   countReferred: (userId: string) => Promise<number>;
+  getReferredPurchaseStats: (userId: string) => Promise<ReferredPurchaseStats>;
   hasRedeemed: (userId: string) => Promise<boolean>;
   isOnboardingComplete: (userId: string) => Promise<boolean>;
   findReferrerByCode: (code: string) => Promise<{ id: string } | undefined>;

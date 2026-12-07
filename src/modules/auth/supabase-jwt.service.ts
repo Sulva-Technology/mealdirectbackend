@@ -3,6 +3,7 @@ import { createRemoteJWKSet, jwtVerify, type JWTPayload } from 'jose';
 
 import { ErrorCodes } from '../../common/errors/error-codes.js';
 import type { ActorRole } from '../../domain/authorization.js';
+import { rolesFromClaims } from '../../domain/role-claims.js';
 import { EnvService } from '../../config/env.service.js';
 import type { AuthenticatedActor } from './actor-context.js';
 import { isActorRole } from './actor-context.js';
@@ -16,22 +17,30 @@ const selfServiceRoles: readonly ActorRole[] = ['customer', 'vendor', 'rider'];
 // so honoring it lets a user self-assign a role. It is a transitional fallback for
 // pre-migration users, gated behind AUTH_ALLOW_USER_METADATA_ROLE_FALLBACK and off
 // by default. Drop it entirely once every user's role is backfilled to app_metadata.
-function resolveRole(
+function resolveRoles(
   appMetadata: Record<string, unknown>,
   userMetadata: Record<string, unknown>,
   allowUserMetadataFallback: boolean
-): ActorRole {
-  const appRole = appMetadata.meal_direct_role ?? appMetadata.role;
-  if (isActorRole(appRole)) {
-    return appRole;
+): { role: ActorRole; roles: ActorRole[] } {
+  // `meal_direct_roles` is the authoritative set; `meal_direct_role` is the primary role and
+  // the only claim legacy tokens carry. Either way a role must come from app_metadata.
+  const claimed = rolesFromClaims(appMetadata);
+  const hasAppRole =
+    Array.isArray(appMetadata.meal_direct_roles) ||
+    isActorRole(appMetadata.meal_direct_role ?? appMetadata.role);
+  if (hasAppRole) {
+    const primary = appMetadata.meal_direct_role ?? appMetadata.role;
+    const role =
+      isActorRole(primary) && claimed.includes(primary) ? primary : (claimed[0] ?? 'customer');
+    return { role, roles: claimed };
   }
   if (allowUserMetadataFallback) {
     const userRole = userMetadata.meal_direct_role;
     if (isActorRole(userRole) && selfServiceRoles.includes(userRole)) {
-      return userRole;
+      return { role: userRole, roles: [userRole] };
     }
   }
-  return 'customer';
+  return { role: 'customer', roles: ['customer'] };
 }
 
 function objectValue(value: unknown): Record<string, unknown> {
@@ -122,7 +131,7 @@ export class SupabaseJwtService {
 
     const appMetadata = objectValue(claims.app_metadata);
     const userMetadata = objectValue(claims.user_metadata);
-    const role = resolveRole(
+    const { role, roles } = resolveRoles(
       appMetadata,
       userMetadata,
       this.env.get('AUTH_ALLOW_USER_METADATA_ROLE_FALLBACK')
@@ -142,6 +151,7 @@ export class SupabaseJwtService {
     return {
       userId,
       role,
+      roles,
       ...(email === undefined ? {} : { email }),
       ...(campusId === undefined ? {} : { campusId }),
       ...(vendorId === undefined ? {} : { vendorId }),

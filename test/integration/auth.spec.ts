@@ -99,6 +99,7 @@ describe('Supabase JWT authentication', () => {
         userId: subject,
         email: 'student@example.com',
         role: 'campus_admin',
+        roles: ['campus_admin'],
         campusId: 'campus-a'
       }
     });
@@ -296,7 +297,7 @@ describe('Supabase JWT authentication', () => {
       const response = await app.inject({ method: 'POST', url: '/v1/auth/rider/signup', payload });
       expect(response.statusCode).toBe(400);
       expect(response.json()).toMatchObject({
-        error: { code: 'VALIDATION_FAILED', details: expect.any(Array) }
+        error: { code: 'VALIDATION_FAILED', details: expect.any(Array) as unknown }
       });
     });
 
