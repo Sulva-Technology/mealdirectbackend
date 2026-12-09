@@ -6317,6 +6317,61 @@
         "security": [{ "supabaseAuth": [] }],
         "tags": ["admin-whatsapp"]
       }
+    },
+    "/v1/waitlist": {
+      "post": {
+        "operationId": "WaitlistController_join",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Joins the waitlist for a campus (one signup per phone per campus; repeating it updates the survey answers). Returns the referral code to share and the campus count."
+          },
+          "400": { "description": "Invalid phone, missing consent or malformed answers." }
+        },
+        "tags": ["waitlist"]
+      }
+    },
+    "/v1/waitlist/campuses": {
+      "get": {
+        "operationId": "WaitlistController_leaderboard",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Public campus leaderboard: campus name and signup count for campuses above the public minimum, with progress toward the launch threshold."
+          }
+        },
+        "tags": ["waitlist"]
+      }
+    },
+    "/v1/admin/waitlist/summary": {
+      "get": {
+        "operationId": "WaitlistAdminController_summary",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Per-campus demand (signups by role, last 7 days, referred, high-intent %, top pain and budget), survey breakdowns, traffic sources and top referrers."
+          },
+          "401": { "description": "Missing, invalid, or expired Supabase JWT." },
+          "403": { "description": "Super admin role is required." }
+        },
+        "security": [{ "supabaseAuth": [] }],
+        "tags": ["admin"]
+      }
+    },
+    "/v1/admin/waitlist/signups": {
+      "get": {
+        "operationId": "WaitlistAdminController_signups",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Waitlist signups with contact details and answers, newest first."
+          },
+          "401": { "description": "Missing, invalid, or expired Supabase JWT." },
+          "403": { "description": "Super admin role is required." }
+        },
+        "security": [{ "supabaseAuth": [] }],
+        "tags": ["admin"]
+      }
     }
   },
   "info": {

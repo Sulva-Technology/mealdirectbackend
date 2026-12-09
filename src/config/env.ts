@@ -29,6 +29,8 @@ const defaultCorsOrigins = [
   'https://vendor.mealdirectly.com',
   'https://rider.mealdirectly.com',
   'https://admin.mealdirectly.com',
+  'https://www.mealdirectly.com',
+  'https://mealdirectly.com',
   'http://localhost:3000',
   'http://localhost:3001',
   'http://localhost:3002',

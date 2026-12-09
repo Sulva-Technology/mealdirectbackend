@@ -5414,6 +5414,57 @@ paths:
         - supabaseAuth: []
       tags:
         - admin-whatsapp
+  /v1/waitlist:
+    post:
+      operationId: WaitlistController_join
+      parameters: []
+      responses:
+        '200':
+          description: Joins the waitlist for a campus (one signup per phone per campus;
+            repeating it updates the survey answers). Returns the referral code
+            to share and the campus count.
+        '400':
+          description: Invalid phone, missing consent or malformed answers.
+      tags: &a146
+        - waitlist
+  /v1/waitlist/campuses:
+    get:
+      operationId: WaitlistController_leaderboard
+      parameters: []
+      responses:
+        '200':
+          description: 'Public campus leaderboard: campus name and signup count for
+            campuses above the public minimum, with progress toward the launch
+            threshold.'
+      tags: *a146
+  /v1/admin/waitlist/summary:
+    get:
+      operationId: WaitlistAdminController_summary
+      parameters: []
+      responses:
+        '200':
+          description: Per-campus demand (signups by role, last 7 days, referred,
+            high-intent %, top pain and budget), survey breakdowns, traffic
+            sources and top referrers.
+        '401': &a147
+          description: Missing, invalid, or expired Supabase JWT.
+        '403': &a148
+          description: Super admin role is required.
+      security: &a149
+        - supabaseAuth: []
+      tags: &a150
+        - admin
+  /v1/admin/waitlist/signups:
+    get:
+      operationId: WaitlistAdminController_signups
+      parameters: []
+      responses:
+        '200':
+          description: Waitlist signups with contact details and answers, newest first.
+        '401': *a147
+        '403': *a148
+      security: *a149
+      tags: *a150
 info:
   title: Meal Direct API
   description: Stable REST API for Meal Direct web and future mobile clients.
@@ -5514,7 +5565,7 @@ components:
           format: uuid
         role:
           type: string
-          enum: &a146
+          enum: &a151
             - customer
             - vendor
             - rider
@@ -5741,7 +5792,7 @@ components:
           type: array
           items:
             type: string
-            enum: *a146
+            enum: *a151
         campuses:
           type: array
           items:
@@ -6100,7 +6151,7 @@ components:
           type: boolean
         defaultDeliveryMode:
           type: string
-          enum: &a147
+          enum: &a152
             - meal_direct_rider
             - vendor_delivery
         createdAt:
@@ -6178,7 +6229,7 @@ components:
             global default; may not exceed the campus ceiling.
         defaultDeliveryMode:
           type: string
-          enum: *a147
+          enum: *a152
     UploadUrlRequestDto:
       type: object
       properties:
@@ -6662,7 +6713,7 @@ components:
           type: boolean
         state:
           type: string
-          enum: &a148
+          enum: &a153
             - open
             - closed
             - paused
@@ -6702,7 +6753,7 @@ components:
           type: boolean
         state:
           type: string
-          enum: *a148
+          enum: *a153
         pauseUntil:
           type: string
           nullable: true
@@ -6772,7 +6823,7 @@ components:
           type: string
         orderStatus:
           type: string
-          enum: &a149
+          enum: &a154
             - administratively_completed
             - cancelled
             - delivered
@@ -7020,7 +7071,7 @@ components:
           type: string
         orderStatus:
           type: string
-          enum: *a149
+          enum: *a154
         deliveryMode:
           type: string
         specialInstructions:
@@ -7698,7 +7749,7 @@ components:
           format: uuid
         orderStatus:
           type: string
-          enum: *a149
+          enum: *a154
         payment:
           nullable: true
           type: object
@@ -7996,7 +8047,7 @@ components:
           format: uuid
         issueType:
           type: string
-          enum: &a150
+          enum: &a155
             - initialized_unconfirmed
             - paid_order_pending
             - webhook_processing_failed
@@ -8007,14 +8058,14 @@ components:
             - refund_stuck
         status:
           type: string
-          enum: &a151
+          enum: &a156
             - open
             - investigating
             - resolved
             - ignored
         severity:
           type: string
-          enum: &a152
+          enum: &a157
             - info
             - warning
             - critical
@@ -8094,13 +8145,13 @@ components:
           format: uuid
         issueType:
           type: string
-          enum: *a150
+          enum: *a155
         status:
           type: string
-          enum: *a151
+          enum: *a156
         severity:
           type: string
-          enum: *a152
+          enum: *a157
         paymentId:
           type: string
           nullable: true
@@ -8517,7 +8568,7 @@ components:
           type: string
         status:
           type: string
-          enum: &a153
+          enum: &a158
             - open
             - closed
             - assigned
@@ -8587,7 +8638,7 @@ components:
           type: string
         status:
           type: string
-          enum: *a153
+          enum: *a158
         deliveryMode:
           type: string
         orderCount:
@@ -8970,7 +9021,7 @@ components:
           type: string
         status:
           type: string
-          enum: &a154
+          enum: &a159
             - accepted
             - assigned
             - cancelled
@@ -9055,7 +9106,7 @@ components:
           type: string
         status:
           type: string
-          enum: *a154
+          enum: *a159
         batchStatus:
           type: string
         orderCount:
@@ -9145,7 +9196,7 @@ components:
           type: string
         orderStatus:
           type: string
-          enum: *a149
+          enum: *a154
         deliveryMode:
           type: string
         specialInstructions:
@@ -9245,7 +9296,7 @@ components:
           format: uuid
         assignmentStatus:
           type: string
-          enum: *a154
+          enum: *a159
         deliveryInstructions:
           type: string
           nullable: true
@@ -9357,7 +9408,7 @@ components:
           nullable: true
         settlementStatus:
           type: string
-          enum: &a155
+          enum: &a160
             - approved
             - cancelled
             - draft
@@ -9437,14 +9488,14 @@ components:
           type: string
         kind:
           type: string
-          enum: &a156
+          enum: &a161
             - daily
             - on_demand
           description: daily = admin-generated settlement; on_demand = withdrawal
             requested from the app.
         status:
           type: string
-          enum: *a155
+          enum: *a160
         deliveryEarningsKobo:
           type: number
         adjustmentsKobo:
@@ -9532,12 +9583,12 @@ components:
           type: string
         kind:
           type: string
-          enum: *a156
+          enum: *a161
           description: daily = admin-generated settlement; on_demand = withdrawal
             requested from the app.
         status:
           type: string
-          enum: *a155
+          enum: *a160
         deliveryEarningsKobo:
           type: number
         adjustmentsKobo:
@@ -9603,14 +9654,14 @@ components:
           example: 2026-06-15
         kind:
           type: string
-          enum: &a157
+          enum: &a162
             - daily
             - on_demand
           description: daily = admin-generated settlement; on_demand = withdrawal
             requested from the app.
         status:
           type: string
-          enum: &a158
+          enum: &a163
             - approved
             - cancelled
             - draft
@@ -9723,12 +9774,12 @@ components:
           example: 2026-06-15
         kind:
           type: string
-          enum: *a157
+          enum: *a162
           description: daily = admin-generated settlement; on_demand = withdrawal
             requested from the app.
         status:
           type: string
-          enum: *a158
+          enum: *a163
         grossFoodAmountKobo:
           type: number
         deliveryEarningsKobo:
@@ -10074,7 +10125,7 @@ components:
           type: string
         mode:
           type: string
-          enum: &a159
+          enum: &a164
             - off
             - test
             - on
@@ -10103,7 +10154,7 @@ components:
         mode:
           type: string
           description: off = nobody, test = feature testers only, on = everyone.
-          enum: *a159
+          enum: *a164
       required:
         - mode
     FeatureFlagEnvelopeDto:
@@ -10121,7 +10172,7 @@ components:
           format: uuid
         subjectType:
           type: string
-          enum: &a160
+          enum: &a165
             - user
             - vendor
         subjectId:
@@ -10152,7 +10203,7 @@ components:
       properties:
         subjectType:
           type: string
-          enum: *a160
+          enum: *a165
         subjectId:
           type: string
           description: profiles.id for subjectType user, vendors.id for subjectType vendor.
@@ -10198,7 +10249,7 @@ components:
           example: 00:11:62:aa:bb:cc
         paperWidthChars:
           type: number
-          enum: &a161
+          enum: &a166
             - 32
             - 42
             - 48
@@ -10249,7 +10300,7 @@ components:
           type: number
           default: 48
           description: 'Characters per line: 32 for 58mm paper, 42 or 48 for 80mm.'
-          enum: *a161
+          enum: *a166
       required:
         - name
         - macAddress
