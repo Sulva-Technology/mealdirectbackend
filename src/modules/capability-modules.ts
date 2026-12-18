@@ -10,6 +10,7 @@ import { FeatureFlagsModule } from './feature-flags/feature-flags.module.js';
 import { FleetModule } from './fleet/fleet.module.js';
 import { InventoryModule } from './inventory/inventory.module.js';
 import { JobsModule } from './jobs/jobs.module.js';
+import { McpModule } from './mcp/mcp.module.js';
 import { NotificationsModule } from './notifications/notifications.module.js';
 import { OrdersModule } from './orders/orders.module.js';
 import { PaymentsModule } from './payments/payments.module.js';
@@ -51,5 +52,6 @@ export const capabilityModules = [
   PrintingModule,
   NotificationsModule,
   JobsModule,
-  WhatsAppModule
+  WhatsAppModule,
+  McpModule
 ];

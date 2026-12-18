@@ -6,6 +6,7 @@ import { Reflector } from '@nestjs/core';
 import { FastifyAdapter, type NestFastifyApplication } from '@nestjs/platform-fastify';
 import { NestFactory } from '@nestjs/core';
 import type { FastifyInstance } from 'fastify';
+import { createHash } from 'node:crypto';
 
 import * as Sentry from '@sentry/node';
 
@@ -23,6 +24,7 @@ import { attachRequestId, extractTraceId } from './common/request/request-id.js'
 import { createValidationPipe } from './common/validation.js';
 import { EnvService } from './config/env.service.js';
 import type { AppEnvironment } from './config/env.js';
+import { McpWellKnown } from './modules/mcp/mcp-well-known.js';
 import { mountOpenApi } from './openapi.js';
 
 export type CreateAppOptions = {
@@ -122,9 +124,20 @@ export async function createApp(options: CreateAppOptions = {}): Promise<NestFas
     credentials: true
   });
 
+  const mcpPath = `/${config.API_PREFIX}/mcp`;
   await app.register(rateLimit, {
     max: config.RATE_LIMIT_MAX,
-    timeWindow: config.RATE_LIMIT_WINDOW_MS
+    timeWindow: config.RATE_LIMIT_WINDOW_MS,
+    // AI platforms (ChatGPT, Claude) call /mcp for all their users from shared addresses, so a
+    // per-IP bucket would throttle every customer together. Bucket MCP calls by bearer token
+    // instead; McpController also caps each customer per minute.
+    keyGenerator: (request) => {
+      const authorization = request.headers.authorization;
+      if (request.url.startsWith(mcpPath) && typeof authorization === 'string') {
+        return `mcp:${createHash('sha256').update(authorization).digest('base64url')}`;
+      }
+      return request.ip;
+    }
   });
 
   const fastify = app.getHttpAdapter().getInstance();
@@ -167,6 +180,8 @@ export async function createApp(options: CreateAppOptions = {}): Promise<NestFas
   });
 
   app.setGlobalPrefix(config.API_PREFIX);
+  // OAuth discovery documents for AI clients must sit at the origin root (RFC 8414 / RFC 9728).
+  app.get(McpWellKnown).register(fastify);
   configureGlobals(app, createErrorReporter(config));
 
   // Tests may force-enable via options.enableOpenApi; otherwise the env flag

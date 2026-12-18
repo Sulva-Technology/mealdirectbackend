@@ -6317,6 +6317,51 @@
         "security": [{ "supabaseAuth": [] }],
         "tags": ["admin-whatsapp"]
       }
+    },
+    "/v1/oauth/authorizations/{authorizationId}": {
+      "get": {
+        "operationId": "OAuthConsentController_details",
+        "parameters": [
+          {
+            "name": "authorizationId",
+            "required": true,
+            "in": "path",
+            "description": "authorization_id from the Supabase consent redirect.",
+            "schema": { "type": "string" }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "needs_consent with client details, or redirect when already approved."
+          },
+          "401": { "description": "Missing, invalid, or expired Supabase JWT." },
+          "404": { "description": "The request expired or does not belong to this account." }
+        },
+        "security": [{ "supabaseAuth": [] }],
+        "summary": "Which app is asking to connect, and for what.",
+        "tags": ["oauth"]
+      }
+    },
+    "/v1/oauth/authorizations/{authorizationId}/consent": {
+      "post": {
+        "operationId": "OAuthConsentController_decide",
+        "parameters": [
+          {
+            "name": "authorizationId",
+            "required": true,
+            "in": "path",
+            "description": "authorization_id from the Supabase consent redirect.",
+            "schema": { "type": "string" }
+          }
+        ],
+        "responses": {
+          "200": { "description": "redirectUrl back to the AI app." },
+          "401": { "description": "Missing, invalid, or expired Supabase JWT." }
+        },
+        "security": [{ "supabaseAuth": [] }],
+        "summary": "Approve or deny the connection; returns where to send the browser.",
+        "tags": ["oauth"]
+      }
     }
   },
   "info": {

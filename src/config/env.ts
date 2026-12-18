@@ -187,7 +187,18 @@ const envSchema = z
     // Idle time after which an unfinished chat order (cart, step) is discarded.
     WHATSAPP_SESSION_TTL_SECONDS: z.coerce.number().int().min(300).max(86_400).default(3600),
     // Where customers are pointed for questions the bot cannot answer.
-    WHATSAPP_SUPPORT_EMAIL: z.email().default('support@mealdirect.com')
+    WHATSAPP_SUPPORT_EMAIL: z.email().default('support@mealdirect.com'),
+    // AI assistant ordering (Model Context Protocol). Off by default. When on, ChatGPT, Claude and
+    // other MCP clients can connect to <MCP_PUBLIC_BASE_URL>/<API_PREFIX>/mcp and order for a
+    // customer who signs in through the Supabase OAuth 2.1 server (see docs/ai-assistant-ordering.md).
+    MCP_ENABLED: booleanFromString.default(false),
+    // Public origin of this API as AI clients reach it (no trailing slash), e.g.
+    // https://api.mealdirectly.com. Used to build the resource URL in OAuth metadata.
+    MCP_PUBLIC_BASE_URL: z.url().optional(),
+    // OAuth authorization server (issuer) for MCP clients. Defaults to <SUPABASE_URL>/auth/v1.
+    MCP_AUTHORIZATION_SERVER_URL: z.url().optional(),
+    // Tool calls one customer may make per minute across all their AI clients.
+    MCP_USER_REQUESTS_PER_MINUTE: z.coerce.number().int().min(10).max(1000).default(60)
   })
   .superRefine((env, context) => {
     if ((env.NODE_ENV === 'production' || env.NODE_ENV === 'staging') && !env.DATABASE_SSL) {
@@ -286,6 +297,13 @@ const envSchema = z
           });
         }
       }
+    }
+    if (env.MCP_ENABLED && env.MCP_PUBLIC_BASE_URL === undefined) {
+      context.addIssue({
+        code: 'custom',
+        path: ['MCP_PUBLIC_BASE_URL'],
+        message: 'MCP_PUBLIC_BASE_URL must be configured when MCP_ENABLED=true'
+      });
     }
     // FCM credentials are optional: when any are absent, createPushSender falls
     // back to a no-op sender so the app boots with push notifications disabled

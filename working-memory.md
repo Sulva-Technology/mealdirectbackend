@@ -176,3 +176,11 @@ Meal Direct backend is being built from API foundation into production-hardened 
 - The bot now covers sign-up link (code in the URL; `mealuser` stores it and auto-links after sign-in), wallet balance and top-up, order list and detail with "Pay now", support reports (escalations), promo codes, door delivery, ordering up to 3 days ahead, name and default delivery spot changes, and a polite reply to media.
 - Not built: spoons/drinks/custom food (the app does not send them), special-instruction notes, campus change in chat, wallet-credit confirmation message. Outside-24h messages need an approved template plus a payment method on the WABA.
 - New env: `WHATSAPP_SUPPORT_EMAIL`; `WHATSAPP_LINK_CODE_TTL_SECONDS` default is now 1800.
+
+## AI assistant ordering (MCP)
+
+- `src/modules/mcp`, docs/ai-assistant-ordering.md. `POST /v1/mcp` is a stateless MCP Streamable HTTP server (`@modelcontextprotocol/sdk` pinned 1.32.2, JSON responses) with 12 customer tools over the same Orders/Payments/Wallets/Escalations/Profiles services as the app and WhatsApp bot. Off unless `MCP_ENABLED=true` (+ `MCP_PUBLIC_BASE_URL`).
+- Auth is the Supabase OAuth 2.1 server (beta): `/.well-known/oauth-protected-resource[/v1/mcp]` points AI clients at `<SUPABASE_URL>/auth/v1`; these routes are raw Fastify routes registered in app.factory (Nest wildcard syntax breaks find-my-way). Tokens are verified by the existing `SupabaseJwtService`.
+- Consent: Supabase redirects to mealuser `/oauth/consent?authorization_id=`; mealuser calls `GET /v1/oauth/authorizations/:id` and `POST .../consent`, which forward the user's token to Supabase (mealuser keeps tokens in httpOnly cookies).
+- `place_order` idempotency key = hash(user, quoteId, cart); quotes expire in 30 min. Per-IP rate limit buckets `/v1/mcp` by bearer token; per-customer cap `MCP_USER_REQUESTS_PER_MINUTE`.
+- Not yet run against live Supabase OAuth, ChatGPT or Claude; Supabase dashboard setup (OAuth server, dynamic registration, asymmetric keys) is pending.
